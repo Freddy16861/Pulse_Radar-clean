@@ -33,7 +33,7 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
   }, [refreshKey])
   const categories = brief ? Object.entries(brief.topics.reduce<Record<string, number>>((acc, t) => ({ ...acc, [t.category]: (acc[t.category] || 0) + 1 }), {})) : []
   const shown = brief?.topics.filter(t => !category || t.category === category) || []
-  return <>
+  return <div className="brief">
     <div className="page-title"><div><div className="eyebrow">DAILY BRIEF</div><h1>今日简报</h1>
       <p className="muted">{brief ? `${stamp(brief.created_at)} 更新 · 从 ${brief.platforms.length} 个平台 ${brief.candidate_count} 条加工结果中整理出 ${brief.topics.length} 个话题` : '扫描、AI 加工完成后自动生成；也可以手动生成。'}</p></div>
       <button disabled={busy} onClick={onGenerate}><RefreshCw size={15}/>{brief ? '重新生成' : '生成简报'}</button></div>
@@ -68,5 +68,5 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
       </section>}
       <p className="footnote">由 {brief.model_name} 合并与撰写。话题只综合各来源已给出的标题、简介与互动数据，不代表事实已核实；发布前请点"深度研究"或查看原文。</p>
     </>}
-  </>
+  </div>
 }

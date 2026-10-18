@@ -102,33 +102,6 @@ def test_backups_are_pruned(monkeypatch):
     names=[backup_database() for _ in range(3)]
     assert sorted(p.name for p in (DATA/'backups').glob('pulseradar-*.db'))==names[1:]
 
-def test_dashboard_aggregates_recent_activity(client):
-    from app.models import FetchRun, Feedback
-    from app.sources import parse_board, parse_json, Batch
-    from app.tasks import ingest
-    fixtures=Path(__file__).parent/'fixtures'
-    stamp=datetime.now(timezone.utc).isoformat()
-    task_id,_=create_scan()
-    with Session.begin() as s:
-        for source_id,file in [('hn_top','hn.md'),('hf_trending','hf.json')]:
-            source=s.get(Source,source_id)
-            run=FetchRun(source_id=source_id,task_id=task_id,status='success',duration_ms=1000)
-            s.add(run);s.flush()
-            text=(fixtures/file).read_text(encoding='utf-8')
-            items=parse_json(source_id,json.loads(text)) if file.endswith('.json') else parse_board(source_id,text)
-            ingest(s,source,run,Batch(source_id,source.board,stamp,items,'success',None,len(items),'test',1))
-        s.add(FetchRun(source_id='github_trending',task_id=task_id,status='failed',error_code='rate_limited'))
-        event=s.scalar(select(Event).limit(1))
-        s.add(Feedback(event_id=event.id,action='produced'))
-    data=client.get('/api/dashboard?days=7').json()
-    assert len(data['daily'])==7 and data['daily'][-1]['counts']=={'hackernews':2,'huggingface':2}
-    assert data['totals']=={'new_events':3,'new_signals':4,'cross_platform':1,'researched':0,'ideated':0,'produced':1}
-    rows={row['id']:row for row in data['sources']}
-    assert rows['hn_top']['success']==1 and rows['hn_top']['avg_duration_ms']==1000
-    assert rows['github_trending']['failed']==1
-    assert data['tasks']==[{'task_type':'scan','counts':{'queued':1}}]
-    assert client.get('/api/dashboard?days=0').status_code==422
-
 def test_scan_skips_only_cooling_sources(client):
     with Session.begin() as s:
         s.get(Source,'hn_top').last_attempt_at=datetime.now(timezone.utc).isoformat()

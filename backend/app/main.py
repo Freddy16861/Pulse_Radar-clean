@@ -7,7 +7,6 @@ from pathlib import Path
 import sqlite3
 import os
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -99,11 +98,16 @@ class Feed(BaseModel):
     url: str = Field(pattern=r'^https://', max_length=500)
     name: str = Field(default='', max_length=100)
 
+class Subreddit(BaseModel):
+    name: str = Field(pattern=r'^[A-Za-z0-9_]{2,21}$')
+
 class SourcePatch(BaseModel):
     enabled: bool | None = None
     min_interval_minutes: int | None = Field(default=None, ge=30, le=1440)
     channels: list[Channel] | None = Field(default=None, max_length=50)
     feeds: list[Feed] | None = Field(default=None, max_length=50)
+    # Combined into one r/a+b+c feed; a long mix lets the biggest subreddits crowd out the rest.
+    subreddits: list[Subreddit] | None = Field(default=None, max_length=10)
 
 def public_feed_url(url):
     # Feeds are fetched directly by the backend: refuse local and private targets.
@@ -134,6 +138,10 @@ def source_patch(source_id: str, data: SourcePatch):
             if source.platform != 'rss':
                 raise HTTPException(400, 'feeds_not_supported')
             source.config_json = {**source.config_json, 'feeds': [{'url': public_feed_url(f.url), 'name': f.name} for f in data.feeds]}
+        if data.subreddits is not None:
+            if source.platform != 'reddit':
+                raise HTTPException(400, 'subreddits_not_supported')
+            source.config_json = {**source.config_json, 'subreddits': [r.model_dump() for r in data.subreddits]}
         for key, value in data.model_dump(exclude_none=True, include={'enabled', 'min_interval_minutes'}).items():
             setattr(source, key, value)
         return asdict(source)
@@ -180,13 +188,16 @@ def event_data(s, event):
     return data
 
 @app.get('/api/events')
-def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0)):
+def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0)):
     with Session() as s:
         query = select(Event)
         if q:
             query = query.where(Event.title.contains(q, autoescape=True))
         if platform:
             query = query.where(Event.id.in_(select(EventSignal.event_id).join(Signal, EventSignal.signal_id == Signal.id).where(Signal.platform == platform)))
+        if entity:
+            from .insights import events_with_entity, entity_key
+            query = query.where(Event.id.in_(events_with_entity(s, entity_key(entity))))
         if category:
             query = query.where(func.json_extract(Event.insight_json, '$.category') == category)
         if feedback:
@@ -416,52 +427,11 @@ def categories():
         counts = dict(s.execute(select(func.json_extract(Event.insight_json, '$.category'), func.count()).where(Event.insight_json.is_not(None), ~Event.id.in_(select(Feedback.event_id).where(Feedback.action == 'ignored'))).group_by(func.json_extract(Event.insight_json, '$.category'))).all())
         return [{'category': c, 'count': counts.get(c, 0)} for c in CATEGORIES]
 
-@app.get('/api/dashboard')
-def dashboard(days: int = Query(14, ge=1, le=90)):
-    # Buckets by local calendar day; DB timestamps stay UTC ISO strings, so range filters compare as text.
-    tz = ZoneInfo(CONFIG['app']['timezone'])
-    start_day = datetime.now(tz).date() - timedelta(days=days - 1)
-    cutoff = datetime.combine(start_day, datetime.min.time(), tz).astimezone(timezone.utc).isoformat()
+@app.get('/api/insights')
+def trend_insights(days: int = Query(7, ge=2, le=30)):
+    from .insights import build
     with Session() as s:
-        daily = {(start_day + timedelta(days=i)).isoformat(): {} for i in range(days)}
-        for platform, seen in s.execute(select(Signal.platform, Signal.first_seen_at).where(Signal.first_seen_at >= cutoff)):
-            bucket = daily.get(datetime.fromisoformat(seen).astimezone(tz).date().isoformat())
-            if bucket is not None:
-                bucket[platform] = bucket.get(platform, 0) + 1
-        # Funnel cohort: events first seen inside the range.
-        cohort = select(Event.id).where(Event.first_seen_at >= cutoff)
-        def reached(column, *conditions):
-            return s.scalar(select(func.count(func.distinct(column))).where(column.in_(cohort), *conditions))
-        cross_platform = select(EventSignal.event_id).join(Signal, EventSignal.signal_id == Signal.id).where(EventSignal.event_id.in_(cohort)).group_by(EventSignal.event_id).having(func.count(func.distinct(Signal.platform)) > 1)
-        totals = {
-            'new_events': s.scalar(select(func.count()).select_from(cohort.subquery())),
-            'new_signals': sum(sum(bucket.values()) for bucket in daily.values()),
-            'cross_platform': s.scalar(select(func.count()).select_from(cross_platform.subquery())),
-            'researched': reached(Report.event_id),
-            'ideated': reached(Idea.event_id),
-            'produced': reached(Feedback.event_id, Feedback.action == 'produced'),
-        }
-        runs = {}
-        for source_id, status, count, duration in s.execute(select(FetchRun.source_id, FetchRun.status, func.count(), func.avg(FetchRun.duration_ms)).where(FetchRun.started_at >= cutoff).group_by(FetchRun.source_id, FetchRun.status)):
-            runs.setdefault(source_id, {})[status] = (count, duration)
-        source_rows = []
-        for source in s.scalars(select(Source).order_by(Source.id)):
-            stats = runs.get(source.id, {})
-            # Partial feed reads ingested data, so they count toward success.
-            ok = [stats[k] for k in ('success', 'partial') if k in stats]
-            success = (sum(c for c, _ in ok), (sum(c * d for c, d in ok) / sum(c for c, _ in ok)) if ok else None)
-            source_rows.append({'id': source.id, 'name': source.name, 'platform': source.platform, 'enabled': source.enabled,
-                                'success': success[0], 'failed': stats.get('failed', (0, None))[0], 'cancelled': stats.get('cancelled', (0, None))[0],
-                                'avg_duration_ms': round(success[1]) if success[1] is not None else None,
-                                'last_success_at': source.last_success_at, 'last_error': source.last_error, 'consecutive_failures': source.consecutive_failures})
-        task_counts = {}
-        for task_type, status, count in s.execute(select(Task.task_type, Task.status, func.count()).where(Task.created_at >= cutoff).group_by(Task.task_type, Task.status)):
-            task_counts.setdefault(task_type, {})[status] = count
-        return {'days': days, 'timezone': CONFIG['app']['timezone'], 'start': start_day.isoformat(),
-                'platforms': sorted({row['platform'] for row in source_rows}),
-                'daily': [{'date': day, 'counts': counts} for day, counts in daily.items()],
-                'totals': totals, 'sources': source_rows,
-                'tasks': [{'task_type': task_type, 'counts': counts} for task_type, counts in sorted(task_counts.items())]}
+        return build(s, days)
 
 dist = ROOT / 'frontend/dist'
 if dist.exists():

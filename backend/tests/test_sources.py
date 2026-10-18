@@ -140,3 +140,71 @@ def test_ingest_keeps_existing_summary_when_new_pass_has_none():
             ingest(s, source, run, Batch('hn_top', 'top', datetime.now(timezone.utc).isoformat(), [Item('1', 'https://example.com/a', 'A', 1, {}, summary=summary, byline='example.com')], 'success', None, 1, 'test', 1))
         signal = s.query(Signal).one()
         assert signal.summary == 'An article excerpt.' and signal.byline == 'example.com'
+
+def test_reddit_feed_keeps_hot_order_and_links_out():
+    posts = parse_feed('reddit', (FIXTURES / 'reddit.xml').read_text(encoding='utf-8'))
+    assert [p.external_id for p in posts] == ['t3_1x95491', 't3_1x8s73i', 't3_1x9anjp']  # feed order, not date order
+    linked, self_post, image = posts
+    # Link posts point at the linked article so they merge with the same URL from other platforms.
+    assert linked.url == 'https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF' and linked.summary.startswith('no document')
+    assert linked.byline == 'r/LocalLLaMA · u/MundanePercentage674' and linked.metrics == {}
+    assert self_post.url.startswith('https://www.reddit.com/r/LocalLLaMA/comments/') and self_post.summary and '<' not in self_post.summary
+    assert image.url.startswith('https://www.reddit.com/r/mildlyinteresting/comments/') and image.summary is None  # not the i.redd.it file
+
+async def test_reddit_interleaves_subreddits_and_dedupes(monkeypatch):
+    monkeypatch.setattr(sources, 'REDDIT_GAP_SECONDS', 0)
+    xml = (FIXTURES / 'reddit.xml').read_text(encoding='utf-8')
+    other = xml.replace('t3_1x95491', 't3_other1').replace('t3_1x8s73i', 't3_other2')
+    seen = []
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx.Response(200, text=xml if 'popular' in request.url.path else other)
+    mock_transport(monkeypatch, handler)
+    source = SimpleNamespace(id='reddit_hot', board='hot', platform='reddit', url='', config_json={'subreddits': [{'name': 'LocalLLaMA'}, {'name': 'Popular'}, {'name': 'singularity'}]})
+    batch = await fetch(source, 30, 24 * 365 * 10)
+    # Reddit allows one anonymous feed request a minute: r/popular alone, everything else in one combined feed.
+    assert seen == ['/r/popular/.rss', '/r/LocalLLaMA+singularity/.rss']
+    assert [i.external_id for i in batch.items] == ['t3_1x95491', 't3_other1', 't3_1x8s73i', 't3_other2', 't3_1x9anjp']
+    assert [i.rank for i in batch.items] == [1, 2, 3, 4, 5] and batch.status == 'success'
+    # A 429 waits out the per-minute budget and retries once; only a second 429 counts as a failure.
+    replies = iter([httpx.Response(429), httpx.Response(200, text=xml), httpx.Response(200, text=other)])
+    mock_transport(monkeypatch, lambda request: next(replies))
+    assert (await fetch(source, 30, 24 * 365 * 10)).status == 'success'
+    mock_transport(monkeypatch, lambda request: httpx.Response(429))
+    assert (await fetch(source, 30, 48)).error_code == 'rate_limited'
+
+async def test_x_trends_from_trends24(monkeypatch):
+    from app.sources import parse_page
+    page = (FIXTURES / 'trends24.html').read_text(encoding='utf-8')
+    trends = parse_page('x_trends', page)
+    assert len(trends) == 50 and [t.rank for t in trends[:3]] == [1, 2, 3]
+    first = trends[0]
+    assert first.title == 'Browns' and first.url == 'https://x.com/search?q=Browns' and first.byline == 'X 热门 · United States'
+    assert 1 <= first.metrics['hours_trending'] <= 3 and first.metrics['best_rank'] == 1 and first.published_at is None
+    assert all(t.external_id == t.title.lower() for t in trends)
+    mock_transport(monkeypatch, lambda request: httpx.Response(200, text=page))
+    source = SimpleNamespace(id='x_trends', board='trends', platform='x', url='https://trends24.in/united-states/', config_json={})
+    batch = await fetch(source, 30)
+    assert batch.status == 'success' and len(batch.items) == 30 and batch.parser_version == 'html-page-v1'
+    mock_transport(monkeypatch, lambda request: httpx.Response(200, text='<html>redesigned</html>'))
+    assert (await fetch(source)).error_code == 'source_layout_changed'
+
+def test_reddit_and_x_are_seeded_and_subreddits_validated(client):
+    with Session() as s:
+        assert len(s.get(Source, 'reddit_hot').config_json['subreddits']) == 6 and s.get(Source, 'x_trends').platform == 'x'
+    saved = client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': 'LocalLLaMA'}]})
+    assert saved.status_code == 200 and saved.json()['config_json']['subreddits'] == [{'name': 'LocalLLaMA'}]
+    assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': '../etc'}]}).status_code == 422
+    assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': f's{i}x'} for i in range(11)]}).status_code == 422
+    assert client.patch('/api/sources/rss_feeds', json={'subreddits': []}).status_code == 400
+
+async def test_enrich_skips_reddit_hosted_posts(monkeypatch):
+    from app.sources import Item, enrich
+    requested = []
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, text='Markdown Content:\n\n' + 'An article paragraph long enough to count as a real summary of the page content. ' * 2)
+    mock_transport(monkeypatch, handler)
+    items = [Item('t3_a', 'https://www.reddit.com/r/x/comments/a/', 'A', 1, {}), Item('t3_b', 'https://example.com/post', 'B', 2, {})]
+    assert await enrich('reddit', items) == 1
+    assert requested == ['https://r.jina.ai/https://example.com/post'] and items[0].summary is None

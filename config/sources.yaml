@@ -70,3 +70,27 @@ sources:
         - {url: 'https://deepmind.google/blog/rss.xml', name: Google DeepMind}
         - {url: 'https://blog.google/innovation-and-ai/technology/ai/rss/', name: Google AI}
         - {url: 'https://huggingface.co/blog/feed.xml', name: Hugging Face Blog}
+  # Reddit's official RSS needs no login (the .json API is blocked). No vote counts in RSS; posts keep hot order.
+  - id: reddit_hot
+    name: Reddit · 热门
+    platform: reddit
+    board: hot
+    url: https://www.reddit.com/
+    enabled: true
+    min_interval_minutes: 60
+    config_json:
+      subreddits:
+        - {name: popular}
+        - {name: LocalLLaMA}
+        - {name: singularity}
+        - {name: OpenAI}
+        - {name: ClaudeAI}
+        - {name: MachineLearning}
+  # X has no login-free API; trends24.in publishes X's hourly trending list (topics only, no posts).
+  - id: x_trends
+    name: X · 热门话题（美国）
+    platform: x
+    board: trends
+    url: https://trends24.in/united-states/
+    enabled: true
+    min_interval_minutes: 60

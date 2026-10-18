@@ -25,7 +25,7 @@ class Source(Base):
     last_attempt_at: Mapped[str | None]
     last_error: Mapped[str | None]
     consecutive_failures: Mapped[int] = mapped_column(default=0)
-    # Multi-feed sources: {'channels': [...]} for YouTube, {'feeds': [...]} for RSS.
+    # Multi-feed sources: {'channels': [...]} for YouTube, {'feeds': [...]} for RSS, {'subreddits': [...]} for Reddit.
     config_json: Mapped[dict] = mapped_column(JSON, default=dict)
 
 class FetchRun(Base):

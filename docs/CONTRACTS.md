@@ -6,7 +6,11 @@
 
 `Batch` 包含 source_id、board、fetched_at、items、status、error_code、raw_count、parser_version、duration_ms、upstream_fetched_at（未知保持空）。没有可识别条目时为 source_layout_changed，不能当作成功空榜。
 
-三种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道与 RSS/Atom）。订阅源的频道/地址存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址。订阅源只保留 `max_age_hours` 内发布的条目，解析到条目但窗口内无新内容属于成功空结果；部分订阅源失败时 run 状态为 partial、来源 last_error 为 some_feeds_failed，已读到的数据照常入库。
+四种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道、RSS/Atom、Reddit 子版）、`page`（公开 HTML 页面直连解析，目前为 trends24.in 的 X 热门话题）。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
+
+Reddit：popular/all 单独一个订阅，其余子版合并成一个 `r/a+b+c` 订阅（limit=50），两次请求间隔 61 秒（匿名每分钟 1 次），429 时等一分钟重试一次。条目保持 hot 顺序，按订阅交替排名，同一帖子只取第一次出现。外链帖子的 URL 为被链接文章（Reddit 自身托管的图片/视频仍用讨论页），自述正文作为 summary；没有互动指标。
+
+X 热门话题：解析 trends24.in 最近一小时榜单，external_id 为话题小写形式，URL 为 x.com 搜索页；metrics 为 `hours_trending`（最近 24 张小时榜中出现次数）、`best_rank`，有推文数时附 `tweets`。没有发布时间和 summary。订阅源只保留 `max_age_hours` 内发布的条目，解析到条目但窗口内无新内容属于成功空结果；部分订阅源失败时 run 状态为 partial、来源 last_error 为 some_feeds_failed，已读到的数据照常入库。
 
 `Item` 为平台资源 ID、规范 URL、标题、榜位、真实指标与可空的 published_at。首版不从人类相对时间反推发布时间，不捏造互动指标。采集时间、首次发现时间与发布时间严格区分。
 
@@ -42,6 +46,10 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 ## 今日简报
 
 `brief` 任务在 AI 加工成功后自动排队（扫描后无新内容时，若最新简报超过 6 小时也会刷新），也可手动触发。候选为 `brief_window_hours` 内已加工、未忽略的事件，按排序取前 `brief_max_candidates` 条，一次调用 Pi（禁用工具）合并话题并撰写。输出经 Pydantic 校验：未知 id 丢弃，每个事件只归入第一个包含它的话题，空话题丢弃，最多 `brief_max_topics` 个。每次生成写入新的 `briefs` 快照（headline、topics、candidate_ids、platforms），失败不影响上一份简报。话题只综合已有说明与互动数据，不是事实核实；lead_event_id 为话题内相关度最高的事件，用于深度研究入口。
+
+## 趋势洞察
+
+`GET /api/insights?days=N` 只读已存数据，不调用模型。时间按从现在倒推的 24 小时窗口划分（0 为最近 24 小时），不随午夜清零。升温榜统计最近窗口里提到某名称的不同事件数，与之前有数据的窗口日均比较；没有历史时不给倍数。名称来自 digest 的 `entities`（`DIGEST_VERSION` 变化会让 7 天内线索重新加工一次），按去空格、连字符、点后的小写形式合并。增速用同一信号最近两次快照（36 小时内、间隔至少 15 分钟）的主要指标差除以小时数，再除以该平台当前中位速度来跨平台排序，每平台最多 3 条。长线话题为出现在 2 个及以上窗口的事件。选题进度以当前反馈状态、研究报告和创意稿推导。
 
 ## 研究可信度
 

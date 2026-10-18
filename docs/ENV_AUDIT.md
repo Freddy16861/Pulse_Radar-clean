@@ -50,6 +50,17 @@
 
 真实扫描（数据库副本）：5 个新来源全部 success；订阅源窗口为 48 小时时 YouTube 为 0 条，已改为 7 天（`max_age_hours: 168`），复扫得到 YouTube 3 条、RSS 25 条。知乎接口为非官方移动端接口，B站有风控，二者都可能随时失效，届时来源健康会显示异常而非空榜。
 
+### Reddit / X / TikTok / Facebook / Instagram 实测（2026-10-19）
+
+| 来源 | 入口 | 结果 | 处理 |
+|---|---|---|---|
+| Reddit | www.reddit.com/r/{sub}/.rss | 免登录可读；`x-ratelimit-remaining` 显示匿名每分钟仅 1 次，第二个请求即 429；`r/a+b+c/.rss?limit=50` 一次返回 50 条多子版 hot 帖子 | 已接入：popular + 合并订阅，间隔 61 秒；.json 接口与经 Jina 读取均为 403 |
+| X 热榜 | trends24.in/united-states/ | 200，24 张小时榜，每张约 50 个话题；无推文正文，推文数多为空 | 已接入（第三方镜像）；twitter-cli 无热榜命令，且需 Cookie |
+| TikTok | ads.tiktok.com creative_radar_api、tiktok.com/api/explore、/discover、经 Jina | no permission / missing required fields / 页面无热榜数据 / Jina 403 | 未接入 |
+| Facebook / Instagram | — | 无公开热门接口；Agent Reach 仅支持 OpenCLI 复用 Chrome 登录态（本机未安装） | 未接入 |
+
+端到端扫描（数据库副本）：Reddit 30 条、成功、约 64 秒，26 条有摘要，2 个事件与 HN 同一文章合并；X 30 条、成功、约 0.4 秒。
+
 CLI doctor 在受限沙箱内显示部分 DNS 失败；沙箱外真实页面读取成功。不能把这类失败归因为用户电脑断网。其他 doctor 渠道仅是环境线索，没有完成业务 smoke test 的平台保持未启用。
 
 ## Pi RPC 验证

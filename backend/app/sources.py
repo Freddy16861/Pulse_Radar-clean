@@ -1,7 +1,7 @@
 """Deterministic readers for public, login-free sources.
 
-Three adapters: HTML boards through Agent Reach's documented Jina backend, public
-JSON APIs fetched directly, and RSS/Atom feeds. Source failures never masquerade
+Four adapters: HTML boards through Agent Reach's documented Jina backend, public
+JSON APIs fetched directly, RSS/Atom feeds, and public HTML pages parsed directly. Source failures never masquerade
 as empty success.
 """
 import asyncio
@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
+from itertools import zip_longest
 import re
 import time
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree
 import httpx
 
@@ -58,7 +59,7 @@ def clean_text(text: str | None, limit: int = 400) -> str | None:
     text = re.sub(r'<[^>]+>', ' ', text)
     text = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', text)
     text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
-    text = re.sub(r'\s+', ' ', html.unescape(text)).strip(' -–—|')
+    text = re.sub(r'\s+', ' ', html.unescape(text).replace('​', '')).strip(' -–—|')
     if not text or text in ('-', '…'):
         return None
     if len(text) <= limit:
@@ -133,11 +134,16 @@ def readme_excerpt(readme: str, limit: int = 400) -> str | None:
     readme = re.sub(r'<[^>]+>', '\n', readme)
     return article_excerpt(readme, limit)
 
-ENRICHED_PLATFORMS = {'hackernews', 'huggingface', 'rss'}
+ENRICHED_PLATFORMS = {'hackernews', 'huggingface', 'rss', 'reddit'}
+
+def reddit_hosted(url: str) -> bool:
+    host = urlsplit(url).hostname or ''
+    return host in ('reddit.com', 'redd.it') or host.endswith(('.reddit.com', '.redd.it'))
 
 async def enrich(platform: str, items: list[Item], cap: int = 30) -> int:
     """Fill summaries for boards that list titles only. Best effort: a failed read keeps the item title-only."""
-    targets = [item for item in items if not item.summary][:cap]
+    # Anonymous Jina reads of reddit.com are blocked; only articles that Reddit posts link to are worth a try.
+    targets = [item for item in items if not item.summary and not (platform == 'reddit' and reddit_hosted(item.url))][:cap]
     semaphore = asyncio.Semaphore(3)
     async def one(client, item):
         async with semaphore:
@@ -227,6 +233,9 @@ def parse_feed(platform: str, text: str) -> list[Item]:
         link = next((l.get('href') for l in entry.findall(ATOM + 'link') if l.get('rel', 'alternate') == 'alternate'), None)
         if not link:
             continue
+        if platform == 'reddit':
+            items.append(reddit_entry(entry, link))
+            continue
         video = entry.findtext(YT + 'videoId')
         stats = entry.find(f'{MEDIA}group/{MEDIA}community/{MEDIA}statistics')
         items.append(Item(external_id=video or entry.findtext(ATOM + 'id') or link, url=canonical_url(link), title=(entry.findtext(ATOM + 'title') or '').strip(), rank=0,
@@ -242,22 +251,75 @@ def parse_feed(platform: str, text: str) -> list[Item]:
                           metrics={}, published_at=feed_time(entry.findtext('pubDate')),
                           summary=clean_text(entry.findtext('description') or entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded')), byline=feed_title))
     items = [item for item in items if item.title and item.external_id]
-    items.sort(key=lambda item: item.published_at or '', reverse=True)
+    if platform != 'reddit':  # Reddit feeds are already in "hot" order, which is the signal.
+        items.sort(key=lambda item: item.published_at or '', reverse=True)
     return items
+
+def reddit_entry(entry, permalink: str) -> Item:
+    """A Reddit RSS post: self text as summary; link posts point at the linked article so they merge with other platforms."""
+    content = entry.findtext(ATOM + 'content') or ''
+    body = re.search(r'<div class="md">(.*?)</div>\s*<!-- SC_ON -->', content, re.S)
+    linked = re.search(r'<a href="([^"]+)">\[link\]</a>', content)
+    url = html.unescape(linked.group(1)) if linked else permalink
+    if reddit_hosted(url) or urlsplit(url).scheme != 'https':
+        url = permalink  # Images, videos and galleries hosted by Reddit: the discussion is the resource.
+    category = entry.find(ATOM + 'category')
+    author = (entry.findtext(f'{ATOM}author/{ATOM}name') or '').strip().lstrip('/') or None
+    return Item(external_id=(entry.findtext(ATOM + 'id') or permalink).strip(), url=canonical_url(url), title=html.unescape((entry.findtext(ATOM + 'title') or '').strip()), rank=0,
+                metrics={}, published_at=feed_time(entry.findtext(ATOM + 'published') or entry.findtext(ATOM + 'updated')),
+                summary=clean_text(body.group(1)) if body else None,
+                byline=' · '.join(filter(None, [category.get('label') if category is not None else None, author])) or None)
+
+def parse_page(source_id: str, text: str) -> list[Item]:
+    """Public HTML pages read directly. Raises ValueError on an unknown source."""
+    if source_id == 'x_trends':
+        # trends24.in mirrors X's trending list hourly; the first card is the latest hour.
+        cards = re.findall(r'<ol class=trend-card__list>(.*?)</ol>', text, re.S)
+        if not cards:
+            return []
+        place = re.search(r'<title>([^<—]+?)\s*—', text)
+        hours, best = {}, {}
+        for card in cards[:24]:
+            for rank, name in enumerate(re.findall(r'class=trend-link>([^<]+)</a>', card), 1):
+                key = html.unescape(name).strip().lower()
+                hours[key] = hours.get(key, 0) + 1
+                best[key] = min(best.get(key, rank), rank)
+        items = []
+        for row in re.findall(r'<li>(.*?)</li>', cards[0], re.S):
+            name = re.search(r'class=trend-link>([^<]+)</a>', row)
+            if not name:
+                continue
+            title = html.unescape(name.group(1)).strip()
+            key = title.lower()
+            metrics = {'hours_trending': hours[key], 'best_rank': best[key]}
+            count = re.search(r'data-count="?(\d+)', row)
+            if count:
+                metrics['tweets'] = int(count.group(1))
+            items.append(Item(external_id=key, url=canonical_url('https://x.com/search?q=' + quote(title)), title=title, rank=len(items) + 1,
+                              metrics=metrics, byline=f"X 热门 · {html.unescape(place.group(1)).strip()}" if place else 'X 热门'))
+        return items
+    raise ValueError('unknown_adapter')
 
 class UpstreamError(Exception):
     def __init__(self, code):
         self.code = code
         super().__init__(code)
 
-ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed'}
-PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1'}
+ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed', 'x': 'page'}
+PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1', 'page': 'html-page-v1'}
+REDDIT_GAP_SECONDS = 61  # Anonymous Reddit feeds allow one request per minute (x-ratelimit-reset), then 429.
 BROWSER_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
 
 def feed_urls(source) -> list[str]:
     config = source.config_json or {}
     if source.platform == 'youtube':
         return [f"https://www.youtube.com/feeds/videos.xml?channel_id={channel['id']}" for channel in config.get('channels', [])]
+    if source.platform == 'reddit':
+        # One combined "r/a+b+c" feed (hot order across them) keeps the request count at one or two.
+        names = [sub['name'] for sub in config.get('subreddits', [])]
+        picked = [name for name in names if name.lower() not in ('popular', 'all')]
+        urls = [f'https://www.reddit.com/r/{name.lower()}/.rss' for name in names if name.lower() in ('popular', 'all')][:1]
+        return urls + ([f"https://www.reddit.com/r/{'+'.join(picked)}/.rss?limit=50"] if picked else [])
     return [feed['url'] for feed in config.get('feeds', [])]
 
 async def get(client, url):
@@ -277,11 +339,21 @@ async def read_feeds(client, source, max_age_hours):
     urls = feed_urls(source)
     if not urls:
         raise UpstreamError('no_feeds_configured')
-    semaphore = asyncio.Semaphore(4)
+    reddit = source.platform == 'reddit'
+    semaphore = asyncio.Semaphore(1 if reddit else 4)
     async def one(url):
         async with semaphore:
+            if reddit and url != urls[0]:
+                await asyncio.sleep(REDDIT_GAP_SECONDS)
             try:
-                parsed = parse_feed(source.platform, (await get(client, url)).text)
+                try:
+                    response = await get(client, url)
+                except UpstreamError as exc:
+                    if not (reddit and exc.code == 'rate_limited'):
+                        raise
+                    await asyncio.sleep(REDDIT_GAP_SECONDS)  # The per-minute budget resets; one more try.
+                    response = await get(client, url)
+                parsed = parse_feed(source.platform, response.text)
                 return parsed, None if parsed else 'source_layout_changed'
             except UpstreamError as exc:
                 return [], exc.code
@@ -296,7 +368,17 @@ async def read_feeds(client, source, max_age_hours):
     entries = [item for parsed, _ in results for item in parsed]
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
     # Feeds list old posts too; only recent ones are news. An empty recent window is a valid result.
-    recent = sorted((item for item in entries if item.published_at and item.published_at >= cutoff), key=lambda item: item.published_at, reverse=True)
+    fresh = lambda item: item.published_at and item.published_at >= cutoff
+    if reddit:
+        # Interleave subreddits by hot position so no single subreddit fills the board; a post seen twice keeps its first slot.
+        seen, recent = set(), []
+        for row in zip_longest(*(parsed for parsed, _ in results)):
+            for item in row:
+                if item and fresh(item) and item.external_id not in seen:
+                    seen.add(item.external_id)
+                    recent.append(item)
+    else:
+        recent = sorted(filter(fresh, entries), key=lambda item: item.published_at, reverse=True)
     for i, item in enumerate(recent):
         item.rank = i + 1
     if len(errors) == len(urls):
@@ -323,6 +405,9 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 items, raw_count, failed_feeds = await read_feeds(client, source, max_age_hours)
                 if failed_feeds:
                     warning = 'some_feeds_failed'
+            elif adapter == 'page':
+                items = parse_page(source.id, (await get(client, source.url)).text)
+                raw_count = len(items)
             else:
                 raise ValueError('unknown_adapter')
         if not raw_count:

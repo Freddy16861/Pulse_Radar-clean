@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "Pulse_Radar",
+  "project_id": "7bd2e4ac-6d29-4562-b547-b9cfde233d2c"
+}

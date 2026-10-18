@@ -14,7 +14,10 @@ export function metricText(signal: SignalInfo): string[] {
     v2ex: [[has('replies'), () => `${m.replies} 回复`]],
     zhihu: [[has('heat'), () => `热度 ${compact(m.heat)}`], [has('answers'), () => `${m.answers} 回答`]],
     youtube: [[has('views'), () => `播放 ${compact(m.views)}`]],
-    x: [[has('hours_trending'), () => `24 小时内在榜 ${m.hours_trending} 小时`], [has('best_rank'), () => `最高第 ${m.best_rank} 位`], [has('tweets'), () => `${compact(m.tweets)} 推文`]],
+    x: [[has('posts'), () => `${compact(m.posts)} 帖`], [has('tweets'), () => `${compact(m.tweets)} 帖`]],
+    instagram: [[has('play_count'), () => `播放 ${compact(m.play_count)}`], [has('like_count'), () => `${compact(m.like_count)} 赞`], [has('comment_count'), () => `${compact(m.comment_count)} 评论`]],
+    facebook: [[has('reactions'), () => `${compact(m.reactions)} 赞`], [has('comments'), () => `${compact(m.comments)} 评论`], [has('shares'), () => `${compact(m.shares)} 分享`]],
+    tiktok: [[has('playCount'), () => `播放 ${compact(m.playCount)}`], [has('diggCount'), () => `${compact(m.diggCount)} 赞`], [has('commentCount'), () => `${compact(m.commentCount)} 评论`]],
   }[signal.platform] as [boolean, () => string][] || []
   return parts.filter(([ok]) => ok).map(([, text]) => text())
 }

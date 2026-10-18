@@ -200,6 +200,9 @@ footer { display: flex; justify-content: space-between; padding: 16px 40px; bord
 .platform.rss { background: #fdf2e1; color: #8a5a12; }
 .platform.reddit { background: #fdede6; color: #b0451c; }
 .platform.x { background: #eceef0; color: #1f2933; }
+.platform.instagram { background: #fbeaf3; color: #a3346f; }
+.platform.facebook { background: #e7effd; color: #2c5bb0; }
+.platform.tiktok { background: #e6f6f6; color: #1f6f73; }
 
 /* ---------- Event cards ---------- */
 .event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }

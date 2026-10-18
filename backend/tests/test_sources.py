@@ -173,25 +173,10 @@ async def test_reddit_interleaves_subreddits_and_dedupes(monkeypatch):
     mock_transport(monkeypatch, lambda request: httpx.Response(429))
     assert (await fetch(source, 30, 48)).error_code == 'rate_limited'
 
-async def test_x_trends_from_trends24(monkeypatch):
-    from app.sources import parse_page
-    page = (FIXTURES / 'trends24.html').read_text(encoding='utf-8')
-    trends = parse_page('x_trends', page)
-    assert len(trends) == 50 and [t.rank for t in trends[:3]] == [1, 2, 3]
-    first = trends[0]
-    assert first.title == 'Browns' and first.url == 'https://x.com/search?q=Browns' and first.byline == 'X 热门 · United States'
-    assert 1 <= first.metrics['hours_trending'] <= 3 and first.metrics['best_rank'] == 1 and first.published_at is None
-    assert all(t.external_id == t.title.lower() for t in trends)
-    mock_transport(monkeypatch, lambda request: httpx.Response(200, text=page))
-    source = SimpleNamespace(id='x_trends', board='trends', platform='x', url='https://trends24.in/united-states/', config_json={})
-    batch = await fetch(source, 30)
-    assert batch.status == 'success' and len(batch.items) == 30 and batch.parser_version == 'html-page-v1'
-    mock_transport(monkeypatch, lambda request: httpx.Response(200, text='<html>redesigned</html>'))
-    assert (await fetch(source)).error_code == 'source_layout_changed'
-
 def test_reddit_and_x_are_seeded_and_subreddits_validated(client):
     with Session() as s:
         assert len(s.get(Source, 'reddit_hot').config_json['subreddits']) == 6 and s.get(Source, 'x_trends').platform == 'x'
+        assert {'x_explore', 'instagram_explore', 'facebook_reels', 'tiktok_explore'} <= {src.id for src in s.query(Source)}
     saved = client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': 'LocalLLaMA'}]})
     assert saved.status_code == 200 and saved.json()['config_json']['subreddits'] == [{'name': 'LocalLLaMA'}]
     assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': '../etc'}]}).status_code == 422

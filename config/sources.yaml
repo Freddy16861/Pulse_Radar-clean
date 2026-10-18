@@ -86,11 +86,42 @@ sources:
         - {name: OpenAI}
         - {name: ClaudeAI}
         - {name: MachineLearning}
-  # X has no login-free API; trends24.in publishes X's hourly trending list (topics only, no posts).
+  # Signed-in platforms. X uses twitter-cli with the Agent Reach small-account cookies (~/.agent-reach/config.yaml);
+  # Instagram, Facebook and TikTok use headless Chrome on data/browser-profile (sign in with login-pulseradar.bat).
+  # Feeds are personalised to the signed-in account; TikTok without login follows the IP's region.
   - id: x_trends
-    name: X · 热门话题（美国）
+    name: X · 热门榜（美国）
     platform: x
     board: trends
-    url: https://trends24.in/united-states/
+    url: https://x.com/explore/tabs/trending
     enabled: true
     min_interval_minutes: 60
+    config_json: {woeid: 23424977}
+  - id: x_explore
+    name: X · 探索推荐
+    platform: x
+    board: explore
+    url: https://x.com/explore
+    enabled: true
+    min_interval_minutes: 60
+  - id: instagram_explore
+    name: Instagram · 探索与 Reels
+    platform: instagram
+    board: explore
+    url: https://www.instagram.com/explore/
+    enabled: true
+    min_interval_minutes: 120
+  - id: facebook_reels
+    name: Facebook · Reels
+    platform: facebook
+    board: reels
+    url: https://www.facebook.com/reel/
+    enabled: true
+    min_interval_minutes: 120
+  - id: tiktok_explore
+    name: TikTok · 探索
+    platform: tiktok
+    board: explore
+    url: https://www.tiktok.com/explore
+    enabled: true
+    min_interval_minutes: 120

@@ -1,7 +1,7 @@
 """Deterministic readers for public, login-free sources.
 
-Four adapters: HTML boards through Agent Reach's documented Jina backend, public
-JSON APIs fetched directly, RSS/Atom feeds, and public HTML pages parsed directly. Source failures never masquerade
+Adapters: HTML boards through Agent Reach's documented Jina backend, public JSON
+APIs fetched directly, RSS/Atom feeds, and signed-in social platforms (see social.py). Source failures never masquerade
 as empty success.
 """
 import asyncio
@@ -12,9 +12,11 @@ import html
 from itertools import zip_longest
 import re
 import time
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree
 import httpx
+from . import social
+from .social import SocialError
 
 PARSER_VERSION = 'jina-markdown-v1'
 TRACKING = {'fbclid', 'gclid', 'msclkid', 'ref_src', 'ref_url'}
@@ -270,43 +272,14 @@ def reddit_entry(entry, permalink: str) -> Item:
                 summary=clean_text(body.group(1)) if body else None,
                 byline=' · '.join(filter(None, [category.get('label') if category is not None else None, author])) or None)
 
-def parse_page(source_id: str, text: str) -> list[Item]:
-    """Public HTML pages read directly. Raises ValueError on an unknown source."""
-    if source_id == 'x_trends':
-        # trends24.in mirrors X's trending list hourly; the first card is the latest hour.
-        cards = re.findall(r'<ol class=trend-card__list>(.*?)</ol>', text, re.S)
-        if not cards:
-            return []
-        place = re.search(r'<title>([^<—]+?)\s*—', text)
-        hours, best = {}, {}
-        for card in cards[:24]:
-            for rank, name in enumerate(re.findall(r'class=trend-link>([^<]+)</a>', card), 1):
-                key = html.unescape(name).strip().lower()
-                hours[key] = hours.get(key, 0) + 1
-                best[key] = min(best.get(key, rank), rank)
-        items = []
-        for row in re.findall(r'<li>(.*?)</li>', cards[0], re.S):
-            name = re.search(r'class=trend-link>([^<]+)</a>', row)
-            if not name:
-                continue
-            title = html.unescape(name.group(1)).strip()
-            key = title.lower()
-            metrics = {'hours_trending': hours[key], 'best_rank': best[key]}
-            count = re.search(r'data-count="?(\d+)', row)
-            if count:
-                metrics['tweets'] = int(count.group(1))
-            items.append(Item(external_id=key, url=canonical_url('https://x.com/search?q=' + quote(title)), title=title, rank=len(items) + 1,
-                              metrics=metrics, byline=f"X 热门 · {html.unescape(place.group(1)).strip()}" if place else 'X 热门'))
-        return items
-    raise ValueError('unknown_adapter')
-
 class UpstreamError(Exception):
     def __init__(self, code):
         self.code = code
         super().__init__(code)
 
-ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed', 'x': 'page'}
-PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1', 'page': 'html-page-v1'}
+ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed',
+            'x': 'xapi', 'instagram': 'browser', 'facebook': 'browser', 'tiktok': 'browser'}
+PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1', 'xapi': 'twitter-cli-v1', 'browser': 'headless-chrome-v1'}
 REDDIT_GAP_SECONDS = 61  # Anonymous Reddit feeds allow one request per minute (x-ratelimit-reset), then 429.
 BROWSER_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
 
@@ -405,14 +378,15 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 items, raw_count, failed_feeds = await read_feeds(client, source, max_age_hours)
                 if failed_feeds:
                     warning = 'some_feeds_failed'
-            elif adapter == 'page':
-                items = parse_page(source.id, (await get(client, source.url)).text)
+            elif adapter in ('xapi', 'browser'):
+                rows = await (social.read_x(source) if adapter == 'xapi' else social.read_browser(source))
+                items = [Item(rank=i + 1, **{**row, 'url': canonical_url(row['url'])}) for i, row in enumerate(rows)]
                 raw_count = len(items)
             else:
                 raise ValueError('unknown_adapter')
         if not raw_count:
             error = 'source_layout_changed'
-    except UpstreamError as exc:
+    except (UpstreamError, SocialError) as exc:
         error = exc.code
     except httpx.TimeoutException:
         error = 'network_timeout'

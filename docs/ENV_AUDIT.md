@@ -55,11 +55,13 @@
 | 来源 | 入口 | 结果 | 处理 |
 |---|---|---|---|
 | Reddit | www.reddit.com/r/{sub}/.rss | 免登录可读；`x-ratelimit-remaining` 显示匿名每分钟仅 1 次，第二个请求即 429；`r/a+b+c/.rss?limit=50` 一次返回 50 条多子版 hot 帖子 | 已接入：popular + 合并订阅，间隔 61 秒；.json 接口与经 Jina 读取均为 403 |
-| X 热榜 | trends24.in/united-states/ | 200，24 张小时榜，每张约 50 个话题；无推文正文，推文数多为空 | 已接入（第三方镜像）；twitter-cli 无热榜命令，且需 Cookie |
-| TikTok | ads.tiktok.com creative_radar_api、tiktok.com/api/explore、/discover、经 Jina | no permission / missing required fields / 页面无热榜数据 / Jina 403 | 未接入 |
-| Facebook / Instagram | — | 无公开热门接口；Agent Reach 仅支持 OpenCLI 复用 Chrome 登录态（本机未安装） | 未接入 |
+| X 热榜 | 1.1 trends/place、GraphQL ExplorePage（twitter-cli 0.8.5，专用账号 Cookie） | trends/place 50 条（与 trends24.in 一致）；ExplorePage 9 条新闻式热点，含讨论量与分类；x.com 对无头 Chrome 的 HeadlessChrome UA 直接返回错误码 | 已接入官方接口，替换 trends24.in |
+| TikTok | 无头 Chrome 打开 /explore | 未登录可得探索页约 40 条（播放/赞/评论/分享），但按 IP 地区推荐（本机所在地区）；/tag、/search 未登录有登录墙；Creative Center 接口 no permission | 已接入探索页；登录后按账号推荐 |
+| Instagram / Facebook | 无头 Chrome 复用专用配置目录登录态 | Instagram 探索 21 条、Reels 16 条，含赞/评论；Facebook Reels 约 10 条，文案与互动数分在不同响应；均未触发验证。Playwright 打开的登录窗口带自动化标记，X/TikTok 提示"浏览器不安全"，需用普通 Chrome 窗口登录 | 已接入 |
 
 端到端扫描（数据库副本）：Reddit 30 条、成功、约 64 秒，26 条有摘要，2 个事件与 HN 同一文章合并；X 30 条、成功、约 0.4 秒。
+
+登录态来源端到端扫描（数据库副本，2026-10-19）：x_trends 30 条 0.5 秒、x_explore 9 条 1.5 秒、instagram_explore 30 条 64 秒、facebook_reels 10 条 23 秒、tiktok_explore 30 条 62 秒，全部 success，整次扫描 85 秒。
 
 CLI doctor 在受限沙箱内显示部分 DNS 失败；沙箱外真实页面读取成功。不能把这类失败归因为用户电脑断网。其他 doctor 渠道仅是环境线索，没有完成业务 smoke test 的平台保持未启用。
 

@@ -16,10 +16,11 @@ from .settings import CONFIG
 # Platform names and catch-all words say nothing about a trend.
 GENERIC = {'ai', 'llm', 'llms', 'agent', 'agents', 'aiagent', '开源', '大模型', '人工智能', '模型', '智能体', 'github', 'huggingface',
            'hackernews', 'hn', 'ycombinator', 'b站', 'bilibili', 'youtube', '知乎', 'zhihu', 'v2ex', 'rss',
-           'reddit', 'x', 'twitter'}
+           'reddit', 'x', 'twitter', 'instagram', 'ins', 'facebook', 'fb', 'tiktok', 'reels'}
 # The one metric per platform whose growth means "more people are paying attention".
 PRIMARY = {'hackernews': ('points', '分'), 'github': ('stars', '星'), 'huggingface': ('likes', '赞'), 'bilibili': ('view', '播放'),
-           'v2ex': ('replies', '回复'), 'zhihu': ('heat', '热度'), 'youtube': ('views', '播放')}
+           'v2ex': ('replies', '回复'), 'zhihu': ('heat', '热度'), 'youtube': ('views', '播放'),
+           'x': ('posts', '帖'), 'instagram': ('like_count', '赞'), 'facebook': ('reactions', '赞'), 'tiktok': ('playCount', '播放')}
 
 def entity_key(name):
     return re.sub(r'[\s\-_·.]+', '', (name or '').strip().lower())

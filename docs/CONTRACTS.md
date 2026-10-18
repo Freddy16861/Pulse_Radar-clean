@@ -6,11 +6,13 @@
 
 `Batch` 包含 source_id、board、fetched_at、items、status、error_code、raw_count、parser_version、duration_ms、upstream_fetched_at（未知保持空）。没有可识别条目时为 source_layout_changed，不能当作成功空榜。
 
-四种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道、RSS/Atom、Reddit 子版）、`page`（公开 HTML 页面直连解析，目前为 trends24.in 的 X 热门话题）。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
+五种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道、RSS/Atom、Reddit 子版）、`xapi`（twitter-cli 的 Cookie 客户端）、`browser`（无头 Chrome 复用登录态，Instagram/Facebook/TikTok）。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
 
 Reddit：popular/all 单独一个订阅，其余子版合并成一个 `r/a+b+c` 订阅（limit=50），两次请求间隔 61 秒（匿名每分钟 1 次），429 时等一分钟重试一次。条目保持 hot 顺序，按订阅交替排名，同一帖子只取第一次出现。外链帖子的 URL 为被链接文章（Reddit 自身托管的图片/视频仍用讨论页），自述正文作为 summary；没有互动指标。
 
-X 热门话题：解析 trends24.in 最近一小时榜单，external_id 为话题小写形式，URL 为 x.com 搜索页；metrics 为 `hours_trending`（最近 24 张小时榜中出现次数）、`best_rank`，有推文数时附 `tweets`。没有发布时间和 summary。订阅源只保留 `max_age_hours` 内发布的条目，解析到条目但窗口内无新内容属于成功空结果；部分订阅源失败时 run 状态为 partial、来源 last_error 为 some_feeds_failed，已读到的数据照常入库。
+X（`xapi`）：凭据优先取环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`，否则读 `PULSERADAR_TWITTER_CONFIG`（默认 `~/.agent-reach/config.yaml`）；缺失或失效为 auth_required。`x_trends` 调 1.1 trends/place（`config_json.woeid`），跳过推广项，URL 为 x.com 搜索页，有讨论量时附 `tweets`。`x_explore` 取 ExplorePage 里的 TimelineTrend：新闻故事 external_id 为 `story:<id>`、URL 为 x.com/i/trending/<id>，普通话题为小写名称与搜索页；"15K posts" 记为 `posts`，分类写入 byline。没有发布时间和 summary。
+
+浏览器来源（`browser`）：同一配置目录 `data/browser-profile` 由模块级锁串行使用；UA 去掉 HeadlessChrome，不启用自动化标记。只保存匹配平台 API 路径的响应体，解析为纯函数。跳转到登录页或 challenge/checkpoint 为 auth_required；配置目录被登录窗口占用为 browser_busy；未找到 Chrome 为 browser_unavailable；页面打开了但没解析到条目为 source_layout_changed。Instagram 按 code 去重，Reels 用 /reel/、帖子用 /p/；Facebook 从 Story 取文案、作者、时间、视频 ID，互动数来自另行返回的 feedback 对象（id 为 base64 的 `feedback:<post_id>`）；TikTok 跳过广告。标题取文案第一行（最多 120 字），文案更长时整段作为 summary（来源原文）。
 
 `Item` 为平台资源 ID、规范 URL、标题、榜位、真实指标与可空的 published_at。首版不从人类相对时间反推发布时间，不捏造互动指标。采集时间、首次发现时间与发布时间严格区分。
 

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?channel_id=UCbfYPyITQ-7l4upoX8nvctg"/>
+ <id>yt:channel:bfYPyITQ-7l4upoX8nvctg</id>
+ <yt:channelId>bfYPyITQ-7l4upoX8nvctg</yt:channelId>
+ <title>Two Minute Papers</title>
+ <link rel="alternate" href="https://www.youtube.com/channel/UCbfYPyITQ-7l4upoX8nvctg"/>
+ <author>
+  <name>Two Minute Papers</name>
+  <uri>https://www.youtube.com/channel/UCbfYPyITQ-7l4upoX8nvctg</uri>
+ </author>
+ <published>2006-08-18T00:05:41+00:00</published>
+ <entry>
+  <id>yt:video:z_sXLlLVUls</id>
+  <yt:videoId>z_sXLlLVUls</yt:videoId>
+  <yt:channelId>UCbfYPyITQ-7l4upoX8nvctg</yt:channelId>
+  <title>OpenAI’s New AI Is Doing Things We Barely Understand</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=z_sXLlLVUls"/>
+  <author>
+   <name>Two Minute Papers</name>
+   <uri>https://www.youtube.com/channel/UCbfYPyITQ-7l4upoX8nvctg</uri>
+  </author>
+  <published>2026-10-13T08:56:12+00:00</published>
+  <updated>2026-10-14T12:57:13+00:00</updated>
+  <media:group>
+   <media:title>OpenAI’s New AI Is Doing Things We Barely Understand</media:title>
+   <media:content url="https://www.youtube.com/v/z_sXLlLVUls?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/z_sXLlLVUls/hqdefault.jpg" width="480" height="360"/>
+   <media:description>❤️ Check out Lambda here and sign up for their GPU Cloud: https://lambda.ai/papers
+
+📝 The papers are available here:
+https://openai.com/index/sharing-ai-progress-in-mathematics/
+https://github.com/openai/math
+
+🙏 We would like to thank our generous Patreon supporters who make Two Minute Papers possible:
+Adam Bridges, B Shang, Carlos Galarza, Christian Ahlin, Eric Tyson, Juan Benet, Lukas Biewald, Michael Tedder, Owen Skarpness, Ryan Stankye, Shawn Becker, Steef, Taras Bobrovytsky, Tazaur Sagenclaw, Tybie Fitzhugh, Ueli Gallizzi</media:description>
+   <media:community>
+    <media:starRating count="5254" average="5.00" min="1" max="5"/>
+    <media:statistics views="327774"/>
+   </media:community>
+  </media:group>
+ </entry><entry>
+  <id>yt:video:4fLVq6HJsKc</id>
+  <yt:videoId>4fLVq6HJsKc</yt:videoId>
+  <yt:channelId>UCbfYPyITQ-7l4upoX8nvctg</yt:channelId>
+  <title>DeepSeek Solved AI’s Memory Problem</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=4fLVq6HJsKc"/>
+  <author>
+   <name>Two Minute Papers</name>
+   <uri>https://www.youtube.com/channel/UCbfYPyITQ-7l4upoX8nvctg</uri>
+  </author>
+  <published>2026-10-11T16:53:17+00:00</published>
+  <updated>2026-10-12T05:09:41+00:00</updated>
+  <media:group>
+   <media:title>DeepSeek Solved AI’s Memory Problem</media:title>
+   <media:content url="https://www.youtube.com/v/4fLVq6HJsKc?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/4fLVq6HJsKc/hqdefault.jpg" width="480" height="360"/>
+   <media:description>❤️ Check out Lambda here and sign up for their GPU Cloud: https://lambda.ai/papers
+
+📝 The DeepSeek OCR paper is available here:
+https://github.com/deepseek-ai/DeepSeek-OCR
+
+🙏 We would like to thank our generous Patreon supporters who make Two Minute Papers possible:
+Adam Bridges, B Shang, Carlos Galarza, Christian Ahlin, Eric Tyson, Juan Benet, Lukas Biewald, Michael Tedder, Owen Skarpness, Ryan Stankye, Shawn Becker, Steef, Taras Bobrovytsky, Tazaur Sagenclaw, Tybie Fitzhugh, Ueli Gallizzi</media:description>
+   <media:community>
+    <media:starRating count="5886" average="5.00" min="1" max="5"/>
+    <media:statistics views="322653"/>
+   </media:community>
+  </media:group>
+ </entry></feed>

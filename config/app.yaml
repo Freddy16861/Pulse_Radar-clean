@@ -1,0 +1,30 @@
+app:
+  name: PulseRadar
+  timezone: Asia/Shanghai
+  bind_host: 127.0.0.1
+  port: 8765
+  language: zh-CN
+scanning:
+  max_concurrent_fetches: 2
+  max_items_per_source: 30
+  # YouTube/RSS feeds list old posts too; keep only those published within this window.
+  max_age_hours: 168
+scheduler:
+  enabled: true
+  daily_scans: ['07:30', '12:30', '18:30']
+backup:
+  keep: 30
+pi:
+  max_runtime_seconds: 300
+  max_tool_calls: 12
+  max_parallel_runs: 1
+  automatic_research: false
+  # After each successful scan, queue AI digest of new items (Chinese one-liner, category, relevance).
+  automatic_digest: true
+  digest_batch_size: 20
+  digest_max_batches: 10
+  # After AI digest, merge related items into topics and write the daily brief.
+  automatic_brief: true
+  brief_window_hours: 48
+  brief_max_candidates: 120
+  brief_max_topics: 12

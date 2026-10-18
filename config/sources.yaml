@@ -1,0 +1,72 @@
+# Bootstrap only: after first startup, the database owns effective settings.
+sources:
+  - id: hn_top
+    name: Hacker News · 热门
+    platform: hackernews
+    board: top
+    url: https://news.ycombinator.com/
+    enabled: true
+    min_interval_minutes: 60
+  - id: github_trending
+    name: GitHub · 今日趋势
+    platform: github
+    board: daily
+    url: https://github.com/trending?since=daily
+    enabled: true
+    min_interval_minutes: 120
+  - id: hf_trending
+    name: Hugging Face · 模型趋势
+    platform: huggingface
+    board: trending
+    url: https://huggingface.co/api/models?sort=trendingScore&limit=30&expand[]=pipeline_tag&expand[]=likes&expand[]=downloads&expand[]=createdAt&expand[]=trendingScore&expand[]=safetensors
+    enabled: true
+    min_interval_minutes: 120
+  # Direct public JSON APIs (no login, no Jina). Verified 2026-10-18; see docs/ENV_AUDIT.md.
+  - id: bilibili_popular
+    name: B站 · 综合热门
+    platform: bilibili
+    board: popular
+    url: https://api.bilibili.com/x/web-interface/popular?ps=30&pn=1
+    enabled: true
+    min_interval_minutes: 60
+  - id: v2ex_hot
+    name: V2EX · 最热主题
+    platform: v2ex
+    board: hot
+    url: https://www.v2ex.com/api/topics/hot.json
+    enabled: true
+    min_interval_minutes: 60
+  - id: zhihu_hot
+    name: 知乎 · 热榜
+    platform: zhihu
+    board: hot
+    url: https://api.zhihu.com/topstory/hot-list?limit=50
+    enabled: true
+    min_interval_minutes: 60
+  # Feed sources: the list lives in config_json and is editable in Settings.
+  - id: youtube_channels
+    name: YouTube · 关注频道
+    platform: youtube
+    board: channels
+    url: https://www.youtube.com/feeds/videos.xml
+    enabled: true
+    min_interval_minutes: 60
+    config_json:
+      channels:
+        - {id: UCbfYPyITQ-7l4upoX8nvctg, name: Two Minute Papers}
+        - {id: UCNJ1Ymd5yFuUPtn21xtRbbw, name: AI Explained}
+        - {id: UCZHmQk67mSJgfCCTn7xBfew, name: Yannic Kilcher}
+        - {id: UCXUPKJO5MZQN11PqgIvyuvQ, name: Andrej Karpathy}
+  - id: rss_feeds
+    name: RSS · AI 官方博客
+    platform: rss
+    board: feeds
+    url: ''
+    enabled: true
+    min_interval_minutes: 60
+    config_json:
+      feeds:
+        - {url: 'https://openai.com/news/rss.xml', name: OpenAI News}
+        - {url: 'https://deepmind.google/blog/rss.xml', name: Google DeepMind}
+        - {url: 'https://blog.google/innovation-and-ai/technology/ai/rss/', name: Google AI}
+        - {url: 'https://huggingface.co/blog/feed.xml', name: Hugging Face Blog}

@@ -1,0 +1,60 @@
+# 数据、任务与执行契约
+
+## 来源
+
+`Source` 配置先由 YAML 初始化，之后 DB 为生效配置。公开榜单固定于可信配置，不接受客户端任意替换目标 URL。
+
+`Batch` 包含 source_id、board、fetched_at、items、status、error_code、raw_count、parser_version、duration_ms、upstream_fetched_at（未知保持空）。没有可识别条目时为 source_layout_changed，不能当作成功空榜。
+
+三种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道与 RSS/Atom）。订阅源的频道/地址存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址。订阅源只保留 `max_age_hours` 内发布的条目，解析到条目但窗口内无新内容属于成功空结果；部分订阅源失败时 run 状态为 partial、来源 last_error 为 some_feeds_failed，已读到的数据照常入库。
+
+`Item` 为平台资源 ID、规范 URL、标题、榜位、真实指标与可空的 published_at。首版不从人类相对时间反推发布时间，不捏造互动指标。采集时间、首次发现时间与发布时间严格区分。
+
+`raw_signals(platform, external_id)` 去重；多个来源榜单通过 snapshots 关联同一资源。相同 canonical URL 关联同一事件；保留各平台 signal、来源、run 与 snapshot。URL 只去常见跟踪参数，保留资源查询参数、路径大小写和协议。
+
+## 任务
+
+状态：queued → running → succeeded / partial / failed；queued → cancelled；running → cancelling → cancelled；进程重启后的 running/cancelling → interrupted。
+
+- worker 单实例、单 Pi 并发；采集最多并发 2。
+- 重叠的活动扫描复用任务；扫描间隔内相同来源集复用最近成功任务，不修改采集时间。
+- rate_limited/network_timeout 最多一次自动重试；认证和页面结构错误不自动重试。
+- 部分来源失败时任务为 partial，保留成功来源数据与失败来源最后成功时间。
+- 手动研究和创意优先于扫描队列；每个任务保留独立 ID。
+- 尚未提供通用自动 retry_wait 调度；失败后用户重新触发生成新的执行记录。
+
+SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发。终态发完持久事件后关闭流；无伪造百分比。
+
+## Pi
+
+双向 UTF-8 JSONL，严格 LF 分隔；stdout 协议与 stderr 分离。只在 agent_settled 后校验最终业务产物；provider 错误、无产物、错误 Schema 均失败。
+
+宿主执行运行时长与调用数预算，取消先发送 abort，5 秒内未退出则结束子进程。不会因浏览器关闭而取消任务。研究每任务独立 Pi 进程，worker 队列限制为单并发，不按 HTTP 请求无限创建进程。
+
+模型沿用 Pi 当前默认配置。显式加载提供商扩展、项目受限工具；其他扩展/MCP/默认文件工具不启用。工具内部再次检查 HTTPS、许可域名、端口、无账号信息、响应体大小与调用预算。
+
+## 内容补全与 AI 加工
+
+`raw_signals.summary` 只保存来源提供的文字（接口简介、订阅源摘要、页面开头段落、模型卡开头），不保存模型生成内容；补读失败保持为空。`byline` 为作者、频道、节点、站点或语言。
+
+`events.insight_json` 为 AI 加工结果：title_zh、what、why、category（固定 8 类）、relevance（0–100）、tags，加上 basis（summary / title_only，由宿主按是否有简介判定）、input_hash、model、processed_at。加工任务 `digest` 每批独立调用 Pi（禁用工具），输出经 Pydantic 校验；未知或重复的 event_id 丢弃，缺失条目留待下次；单批失败不影响其他批次（任务为 partial）。标题和简介不变时不重复加工。AI 加工结果只用于导读与排序，不是事实核实。
+
+## 今日简报
+
+`brief` 任务在 AI 加工成功后自动排队（扫描后无新内容时，若最新简报超过 6 小时也会刷新），也可手动触发。候选为 `brief_window_hours` 内已加工、未忽略的事件，按排序取前 `brief_max_candidates` 条，一次调用 Pi（禁用工具）合并话题并撰写。输出经 Pydantic 校验：未知 id 丢弃，每个事件只归入第一个包含它的话题，空话题丢弃，最多 `brief_max_topics` 个。每次生成写入新的 `briefs` 快照（headline、topics、candidate_ids、platforms），失败不影响上一份简报。话题只综合已有说明与互动数据，不是事实核实；lead_event_id 为话题内相关度最高的事件，用于深度研究入口。
+
+## 研究可信度
+
+研究 JSON 对照 Pydantic Schema 校验，event_id 必须一致，关键断言必须附来源，所有引证 URL 必须属于本次成功读取集合。事实状态为 verified、reported、disputed、unverified、false。结构校验和来源可追溯不等于独立事实查证，UI 保留证据不足提示和原始链接。
+
+## 创意与反馈
+
+创意必须依赖已有研究，保存 report ID、Profile 快照、provider/model 和版本。至少三个角度；claim_refs 引用研究内合法且非 false 的断言。人工编辑生成新版本，不覆盖旧稿。Markdown 不执行 HTML 或脚本。
+
+反馈以当前编辑状态保存，可 reset；个人备注保留于 feedback。未实现完整反馈操作历史审计。
+
+## 本机保护与恢复
+
+监听 loopback，检查 Host、Origin 与跨站请求。数据库开启 WAL/外键/busy_timeout；迁移通过 Alembic 管理，初始迁移是冻结的显式建表语句。
+
+SQLite backup API 一致性备份；不在写入时直接复制主库。调度使用本地时区、DB 时间为 UTC。时段账本限制启动补跑为最近的一个时段；系统睡眠期间不声称执行成功。

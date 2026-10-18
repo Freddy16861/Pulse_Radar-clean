@@ -1,0 +1,171 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, CheckConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+def uid():
+    return uuid4().hex
+
+class Base(DeclarativeBase):
+    pass
+
+class Source(Base):
+    __tablename__ = 'sources'
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    platform: Mapped[str]
+    board: Mapped[str]
+    url: Mapped[str]
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    min_interval_minutes: Mapped[int] = mapped_column(default=60)
+    last_success_at: Mapped[str | None]
+    last_attempt_at: Mapped[str | None]
+    last_error: Mapped[str | None]
+    consecutive_failures: Mapped[int] = mapped_column(default=0)
+    # Multi-feed sources: {'channels': [...]} for YouTube, {'feeds': [...]} for RSS.
+    config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+class FetchRun(Base):
+    __tablename__ = 'fetch_runs'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    source_id: Mapped[str] = mapped_column(ForeignKey('sources.id'))
+    task_id: Mapped[str] = mapped_column(ForeignKey('task_runs.id'))
+    started_at: Mapped[str] = mapped_column(default=now)
+    finished_at: Mapped[str | None]
+    status: Mapped[str] = mapped_column(default='running')
+    count: Mapped[int] = mapped_column(default=0)
+    raw_count: Mapped[int] = mapped_column(default=0)
+    parser_version: Mapped[str] = mapped_column(default='jina-markdown-v1')
+    duration_ms: Mapped[int] = mapped_column(default=0)
+    error_code: Mapped[str | None]
+    upstream_fetched_at: Mapped[str | None]
+
+class Signal(Base):
+    __tablename__ = 'raw_signals'
+    __table_args__ = (UniqueConstraint('platform', 'external_id'),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    platform: Mapped[str]
+    external_id: Mapped[str]
+    canonical_url: Mapped[str] = mapped_column(index=True)
+    title: Mapped[str]
+    published_at: Mapped[str | None]
+    first_seen_at: Mapped[str] = mapped_column(default=now)
+    last_seen_at: Mapped[str] = mapped_column(default=now)
+    summary: Mapped[str | None] = mapped_column(Text)
+    byline: Mapped[str | None]
+
+class Snapshot(Base):
+    __tablename__ = 'metric_snapshots'
+    __table_args__ = (UniqueConstraint('fetch_run_id', 'signal_id'), Index('ix_snapshot_signal_time', 'signal_id', 'observed_at'))
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    source_id: Mapped[str] = mapped_column(ForeignKey('sources.id'))
+    signal_id: Mapped[str] = mapped_column(ForeignKey('raw_signals.id'))
+    fetch_run_id: Mapped[str] = mapped_column(ForeignKey('fetch_runs.id'))
+    observed_at: Mapped[str] = mapped_column(default=now)
+    rank: Mapped[int]
+    metrics_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+class Event(Base):
+    __tablename__ = 'events'
+    __table_args__ = (Index('ix_event_stage_time', 'stage', 'first_seen_at'),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    canonical_url: Mapped[str] = mapped_column(unique=True)
+    title: Mapped[str]
+    category: Mapped[str] = mapped_column(default='technology')
+    stage: Mapped[str] = mapped_column(default='new')
+    first_seen_at: Mapped[str] = mapped_column(default=now)
+    updated_at: Mapped[str] = mapped_column(default=now)
+    score_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    verified_state: Mapped[str] = mapped_column(default='unverified')
+    # AI digest of the event (Chinese title, one-liner, category, relevance); null until processed.
+    insight_json: Mapped[dict | None] = mapped_column(JSON)
+
+class EventSignal(Base):
+    __tablename__ = 'event_signals'
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'), primary_key=True)
+    signal_id: Mapped[str] = mapped_column(ForeignKey('raw_signals.id'), primary_key=True)
+    link_reason: Mapped[str] = mapped_column(default='canonical_url')
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
+
+class Task(Base):
+    __tablename__ = 'task_runs'
+    __table_args__ = (CheckConstraint("status in ('queued','running','succeeded','partial','failed','cancelling','cancelled','interrupted','retry_wait')"), Index('ix_task_status_priority', 'status', 'priority', 'created_at'))
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    task_type: Mapped[str]
+    event_id: Mapped[str | None] = mapped_column(ForeignKey('events.id'))
+    status: Mapped[str] = mapped_column(default='queued')
+    priority: Mapped[int] = mapped_column(default=50)
+    idempotency_key: Mapped[str | None] = mapped_column(unique=True)
+    payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[str] = mapped_column(default=now)
+    started_at: Mapped[str | None]
+    finished_at: Mapped[str | None]
+    error_code: Mapped[str | None]
+    error_message: Mapped[str | None]
+    result_ref: Mapped[str | None]
+    retry_count: Mapped[int] = mapped_column(default=0)
+
+class TaskEvent(Base):
+    __tablename__ = 'task_events'
+    __table_args__ = (UniqueConstraint('task_id', 'sequence'),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    task_id: Mapped[str] = mapped_column(ForeignKey('task_runs.id'), index=True)
+    sequence: Mapped[int]
+    kind: Mapped[str]
+    payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[str] = mapped_column(default=now)
+
+class Report(Base):
+    __tablename__ = 'research_reports'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'))
+    task_id: Mapped[str] = mapped_column(ForeignKey('task_runs.id'), unique=True)
+    report_json: Mapped[dict] = mapped_column(JSON)
+    model_name: Mapped[str]
+    created_at: Mapped[str] = mapped_column(default=now)
+
+class Claim(Base):
+    __tablename__ = 'evidence_claims'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'))
+    report_id: Mapped[str] = mapped_column(ForeignKey('research_reports.id'))
+    claim_text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str]
+    evidence_urls_json: Mapped[list] = mapped_column(JSON, default=list)
+
+class Profile(Base):
+    __tablename__ = 'creator_profiles'
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    language: Mapped[str] = mapped_column(default='zh-CN')
+    preferences_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+class Idea(Base):
+    __tablename__ = 'idea_drafts'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'))
+    profile_id: Mapped[str] = mapped_column(ForeignKey('creator_profiles.id'))
+    source_research_id: Mapped[str] = mapped_column(ForeignKey('research_reports.id'))
+    content_json: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[str] = mapped_column(default=now)
+
+class Feedback(Base):
+    __tablename__ = 'user_feedback'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'), index=True)
+    action: Mapped[str]
+    note: Mapped[str] = mapped_column(Text, default='')
+    created_at: Mapped[str] = mapped_column(default=now)
+
+class Brief(Base):
+    """A generated daily brief: topics that merge related events across platforms. Each run is a new snapshot."""
+    __tablename__ = 'briefs'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    task_id: Mapped[str] = mapped_column(ForeignKey('task_runs.id'), unique=True)
+    created_at: Mapped[str] = mapped_column(default=now, index=True)
+    model_name: Mapped[str]
+    content_json: Mapped[dict] = mapped_column(JSON)

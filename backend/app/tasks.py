@@ -1,0 +1,252 @@
+import asyncio
+import json
+import threading
+from functools import wraps
+from datetime import datetime, timezone, timedelta
+from sqlalchemy import select, func, insert, update
+from .db import Session
+from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, now, uid
+from .sources import fetch, enrich, ENRICHED_PLATFORMS
+from .settings import ROOT, CONFIG, DATA
+
+ACTIVE = ('queued', 'running', 'cancelling', 'retry_wait')
+TERMINAL = ('succeeded', 'partial', 'failed', 'cancelled', 'interrupted')
+WAKE = asyncio.Event()
+QUEUE_LOCK=threading.RLock()
+
+def serialized_queue(function):
+    @wraps(function)
+    def wrapped(*args,**kwargs):
+        with QUEUE_LOCK:
+            return function(*args,**kwargs)
+    return wrapped
+
+_LOOP = None
+
+def wake():
+    """Thread-safe worker wake-up: queue creators run in FastAPI's threadpool and APScheduler's executor."""
+    if _LOOP is None:
+        return  # Worker not started yet; it scans the queue on its first iteration.
+    try:
+        _LOOP.call_soon_threadsafe(WAKE.set)
+    except RuntimeError:
+        pass  # Loop already closed during shutdown.
+
+def emit(session, task_id, kind, payload=None):
+    # One INSERT…SELECT takes SQLite's write lock before reading MAX, so concurrent
+    # emitters (API threadpool vs worker) cannot allocate the same sequence.
+    next_sequence = select(func.coalesce(func.max(TaskEvent.sequence), 0) + 1).where(TaskEvent.task_id == task_id).scalar_subquery()
+    sequence = session.execute(insert(TaskEvent).values(id=uid(), task_id=task_id, sequence=next_sequence, kind=kind, payload_json=payload or {}, created_at=now()).returning(TaskEvent.sequence)).scalar_one()
+    folder=DATA/'logs' if DATA != ROOT/'data' else ROOT/'logs'
+    try:
+        folder.mkdir(exist_ok=True)
+        with (folder/'tasks.jsonl').open('a',encoding='utf-8') as file:
+            file.write(json.dumps({'task_id':task_id,'sequence':sequence,'kind':kind,'payload':payload or {},'at':now()},ensure_ascii=False)+'\n')
+    except OSError:
+        # DB events remain authoritative even when diagnostic logging fails.
+        pass
+
+@serialized_queue
+def create_scan(source_ids=None):
+    with Session.begin() as s:
+        sources = s.scalars(select(Source).where(Source.enabled == True)).all()
+        chosen = sorted(source_ids or [source.id for source in sources])
+        known = {source.id for source in sources}
+        if not chosen or not set(chosen) <= known:
+            raise ValueError('unknown_or_disabled_source')
+        active = s.scalars(select(Task).where(Task.task_type == 'scan', Task.status.in_(ACTIVE))).all()
+        # Don't overlap source scans even when one click selects a subset.
+        for task in active:
+            if set(task.payload_json['source_ids']) & set(chosen):
+                return task.id, False
+        recent = s.scalar(select(Task).where(Task.task_type=='scan',Task.status=='succeeded').order_by(Task.created_at.desc()).limit(1))
+        cooling = [source for source in sources if source.id in chosen and source.last_attempt_at and datetime.now(timezone.utc)-datetime.fromisoformat(source.last_attempt_at)<timedelta(minutes=source.min_interval_minutes)]
+        if cooling:
+            if recent and sorted(recent.payload_json['source_ids']) == chosen:
+                return recent.id,False
+            raise ValueError('source_cooldown')
+        task = Task(task_type='scan', payload_json={'source_ids': chosen})
+        s.add(task)
+        s.flush()
+        emit(s, task.id, 'task_queued')
+        task_id = task.id
+    wake()
+    return task_id, True
+
+def ingest(session, source, run, batch):
+    for item in batch.items:
+        signal = session.scalar(select(Signal).where(Signal.platform == source.platform, Signal.external_id == item.external_id))
+        if not signal:
+            signal = Signal(platform=source.platform, external_id=item.external_id, canonical_url=item.url, title=item.title, published_at=item.published_at, first_seen_at=batch.fetched_at)
+            session.add(signal)
+            session.flush()
+        signal.last_seen_at = batch.fetched_at
+        signal.title = item.title
+        # Keep an earlier summary when this pass had none (enrichment is capped per scan).
+        signal.summary = item.summary or signal.summary
+        signal.byline = item.byline or signal.byline
+        session.add(Snapshot(source_id=source.id, signal_id=signal.id, fetch_run_id=run.id, observed_at=batch.fetched_at, rank=item.rank, metrics_json=item.metrics))
+        event = session.scalar(select(Event).where(Event.canonical_url == signal.canonical_url))
+        if not event:
+            event = Event(canonical_url=signal.canonical_url, title=item.title, first_seen_at=batch.fetched_at, score_json={'basis': '榜位与首次发现；不是爆款概率', 'confidence': 'low'})
+            session.add(event)
+            session.flush()
+        if not session.get(EventSignal, (event.id, signal.id)):
+            session.add(EventSignal(event_id=event.id, signal_id=signal.id))
+            event.updated_at = batch.fetched_at
+
+async def execute_scan(task_id):
+    with Session() as s:
+        task = s.get(Task, task_id)
+        ids = task.payload_json['source_ids']
+    failed = 0
+    semaphore = asyncio.Semaphore(CONFIG['scanning']['max_concurrent_fetches'])
+    async def one(source_id):
+        nonlocal failed
+        async with semaphore:
+            with Session.begin() as s:
+                source = s.get(Source, source_id)
+                source.last_attempt_at = now()
+                run = FetchRun(source_id=source_id, task_id=task_id)
+                s.add(run)
+                s.flush()
+                run_id = run.id
+                emit(s, task_id, 'source_started', {'source_id': source_id})
+            limits = (CONFIG['scanning']['max_items_per_source'], CONFIG['scanning']['max_age_hours'])
+            batch = await fetch(source, *limits)
+            if batch.error_code in ('network_timeout','rate_limited'):
+                with Session.begin() as s:
+                    emit(s,task_id,'source_retry',{'source_id':source_id,'error_code':batch.error_code,'attempt':2})
+                await asyncio.sleep(2)
+                batch = await fetch(source, *limits)
+            if not batch.error_code and source.platform in ENRICHED_PLATFORMS:
+                with Session() as s:
+                    summarized = set(s.scalars(select(Signal.external_id).where(Signal.platform == source.platform, Signal.summary.is_not(None), Signal.external_id.in_([i.external_id for i in batch.items]))))
+                pending = [item for item in batch.items if item.external_id not in summarized]
+                if pending:
+                    with Session.begin() as s:
+                        emit(s, task_id, 'phase_changed', {'phase': f'补读 {source.name} 简介', 'source_id': source_id})
+                    await enrich(source.platform, pending)
+            with Session.begin() as s:
+                run = s.get(FetchRun, run_id)
+                source = s.get(Source, source_id)
+                run.finished_at = now()
+                run.status, run.count, run.raw_count = batch.status, len(batch.items), batch.raw_count
+                run.error_code, run.duration_ms = batch.error_code, batch.duration_ms
+                run.upstream_fetched_at, run.parser_version = batch.upstream_fetched_at, batch.parser_version
+                if batch.error_code:
+                    failed += 1
+                    source.last_error = batch.error_code
+                    source.consecutive_failures += 1
+                else:
+                    ingest(s, source, run, batch)
+                    source.last_success_at = batch.fetched_at
+                    # Partial feed reads still count as success but stay visible in source health.
+                    source.last_error = batch.warning
+                    source.consecutive_failures = 0
+                emit(s, task_id, 'source_finished', {'source_id': source_id, 'status': batch.status, 'count': len(batch.items), 'error_code': batch.error_code or batch.warning})
+    group = asyncio.gather(*(one(source_id) for source_id in ids))
+    cancellation_requested=False
+    try:
+        while not group.done():
+            with Session() as s:
+                cancelling=s.get(Task,task_id).status=='cancelling'
+            if cancelling:
+                cancellation_requested=True
+                group.cancel()
+                await asyncio.gather(group,return_exceptions=True)
+                with Session.begin() as s:
+                    for run in s.scalars(select(FetchRun).where(FetchRun.task_id==task_id,FetchRun.status=='running')):
+                        run.status,run.error_code,run.finished_at='cancelled','cancelled',now()
+                break
+            await asyncio.sleep(.2)
+        if not cancellation_requested:
+            await group
+    except BaseException:
+        group.cancel()
+        await asyncio.gather(group,return_exceptions=True)
+        raise
+    with Session.begin() as s:
+        task = s.get(Task, task_id)
+        if task.status == 'cancelling':
+            task.status = 'cancelled'
+        else:
+            task.status = 'succeeded' if failed == 0 else 'failed' if failed == len(ids) else 'partial'
+        task.finished_at = now()
+        if failed:
+            task.error_code = 'source_unavailable'
+        emit(s, task_id, 'task_' + task.status, {'failed_sources': failed})
+        finished = task.status
+    if finished in ('succeeded', 'partial') and CONFIG['pi'].get('automatic_digest', False):
+        from .digest import create_digest
+        digest_id, _ = create_digest(source='scan')
+        # Nothing new to digest: still refresh the brief if the last one is stale (digest chains it otherwise).
+        if not digest_id and CONFIG['pi'].get('automatic_brief', False):
+            from .brief import create_brief
+            create_brief(source='scan', if_older_than_hours=6)
+
+def recover():
+    with Session.begin() as s:
+        for task in s.scalars(select(Task).where(Task.status.in_(('running', 'cancelling')))):
+            task.status = 'interrupted'
+            task.finished_at = now()
+            task.error_code = 'process_interrupted'
+            emit(s, task.id, 'task_interrupted')
+        for run in s.scalars(select(FetchRun).where(FetchRun.status == 'running')):
+            run.status = 'failed'
+            run.error_code = 'process_interrupted'
+            run.finished_at = now()
+            source=s.get(Source,run.source_id)
+            source.last_error='process_interrupted'
+
+async def worker():
+    global _LOOP
+    _LOOP = asyncio.get_running_loop()
+    recover()
+    while True:
+        with Session.begin() as s:
+            task = s.scalar(select(Task).where(Task.status == 'queued').order_by(Task.priority, Task.created_at).limit(1))
+            task_id = task.id if task else None
+            kind = task.task_type if task else None
+            # Claim only if still queued; a concurrent cancel may have won in between.
+            if task and s.execute(update(Task).where(Task.id == task_id, Task.status == 'queued').values(status='running', started_at=now())).rowcount:
+                emit(s, task_id, 'task_started')
+            elif task:
+                continue
+        if not task_id:
+            WAKE.clear()
+            try:
+                await asyncio.wait_for(WAKE.wait(), timeout=1)
+            except asyncio.TimeoutError:
+                pass
+            continue
+        try:
+            if kind == 'scan':
+                await execute_scan(task_id)
+            elif kind == 'event_research':
+                from .research import execute_research
+                await execute_research(task_id)
+            elif kind == 'idea_studio':
+                from .creative import execute_idea
+                await execute_idea(task_id)
+            elif kind == 'digest':
+                from .digest import execute_digest
+                await execute_digest(task_id)
+            elif kind == 'brief':
+                from .brief import execute_brief
+                await execute_brief(task_id)
+            else:
+                raise ValueError('unknown_task_type')
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            with Session.begin() as s:
+                task = s.get(Task, task_id)
+                task.status = 'failed'
+                task.finished_at = now()
+                task.error_code = 'internal_error'
+                task.error_message = '执行异常，请查看诊断并重试；未保存为成功。'
+                emit(s, task_id, 'task_failed', {'error_code': 'internal_error'})
+                for run in s.scalars(select(FetchRun).where(FetchRun.task_id==task_id,FetchRun.status=='running')):
+                    run.status,run.error_code,run.finished_at='failed','internal_error',now()
+                    s.get(Source,run.source_id).last_error='internal_error'

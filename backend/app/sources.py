@@ -1,0 +1,339 @@
+"""Deterministic readers for public, login-free sources.
+
+Three adapters: HTML boards through Agent Reach's documented Jina backend, public
+JSON APIs fetched directly, and RSS/Atom feeds. Source failures never masquerade
+as empty success.
+"""
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+import html
+import re
+import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from xml.etree import ElementTree
+import httpx
+
+PARSER_VERSION = 'jina-markdown-v1'
+TRACKING = {'fbclid', 'gclid', 'msclkid', 'ref_src', 'ref_url'}
+
+def canonical_url(url: str) -> str:
+    parts = urlsplit(html.unescape(url.strip()))
+    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password:
+        raise ValueError('invalid_source_url')
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not k.lower().startswith('utm_') and k.lower() not in TRACKING]
+    # Preserve scheme, path case, meaningful query parameters and query order.
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or '/', urlencode(query), ''))
+
+@dataclass
+class Item:
+    external_id: str
+    url: str
+    title: str
+    rank: int
+    metrics: dict
+    published_at: str | None = None
+    summary: str | None = None   # Source-provided description or excerpt, never model-written.
+    byline: str | None = None    # Author, channel, node or site that published it.
+
+@dataclass
+class Batch:
+    source_id: str
+    board: str
+    fetched_at: str
+    items: list[Item]
+    status: str
+    error_code: str | None
+    raw_count: int
+    parser_version: str
+    duration_ms: int
+    upstream_fetched_at: str | None = None
+    warning: str | None = None
+
+def clean_text(text: str | None, limit: int = 400) -> str | None:
+    """Plain text from HTML/Markdown snippets, cut at a sentence boundary when possible."""
+    if not text:
+        return None
+    text = re.sub(r'<[^>]+>', ' ', text)
+    text = re.sub(r'!\[[^\]]*\]\([^)]*\)', ' ', text)
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'\s+', ' ', html.unescape(text)).strip(' -–—|')
+    if not text or text in ('-', '…'):
+        return None
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    stop = max(cut.rfind(mark) for mark in '。！？.!?')
+    return cut[:stop + 1] if stop > limit * 0.5 else cut.rstrip() + '…'
+
+def segments(pattern: str, text: str, flags=0):
+    """Each record match with the text up to the next record (its details)."""
+    matches = list(re.finditer(pattern, text, flags))
+    for i, match in enumerate(matches):
+        yield match, text[match.end():matches[i + 1].start() if i + 1 < len(matches) else len(text)]
+
+def number(text: str) -> int:
+    return int(text.replace(',', ''))
+
+def parse_board(source_id: str, text: str) -> list[Item]:
+    items = []
+    if source_id == 'github_trending':
+        for match, rest in segments(r'^## \[([^\]]+)\]\((https://github\.com/[^/\s)]+/[^/\s)?]+)\)', text, re.M):
+            title, url = match.groups()
+            description, language, metrics = None, None, {}
+            for line in (l.strip() for l in rest.split('\n') if l.strip()):
+                if '/stargazers)' in line:
+                    language = re.match(r'([^\[]*)', line).group(1).strip() or None
+                    break
+                if description is None and not line.startswith(('[', '!')):
+                    description = line
+            for key, pattern in (('stars', r'\[([\d,]+)\]\(https://github\.com/[^)]+/stargazers\)'), ('forks', r'\[([\d,]+)\]\(https://github\.com/[^)]+/forks\)'), ('stars_today', r'([\d,]+) stars today')):
+                found = re.search(pattern, rest)
+                if found:
+                    metrics[key] = number(found.group(1))
+            items.append(Item(external_id=urlsplit(url).path.strip('/'), url=canonical_url(url), title=html.unescape(title.strip()), rank=len(items)+1,
+                              metrics=metrics, summary=clean_text(description), byline=language))
+    elif source_id == 'hn_top':
+        for match, rest in segments(r'(\d+)\.\[\]\([^)]*vote\?id=(\d+)[^)]*\)\[([^\]]+)\]\((https?://[^\s)]+)\)', text):
+            rank, external_id, title, url = match.groups()
+            metrics = {}
+            points = re.search(r'(\d+) points? by', rest)
+            comments = re.search(r'\[(\d+)\s+comments?\]', rest)
+            if points:
+                metrics['points'] = int(points.group(1))
+            if comments:
+                metrics['comments'] = int(comments.group(1))
+            site = re.search(r'\(\[([^\]]+)\]\(https://news\.ycombinator\.com/from', rest[:300])
+            items.append(Item(external_id=external_id, url=canonical_url(url), title=html.unescape(title.strip()), rank=int(rank), metrics=metrics, byline=site.group(1) if site else None))
+    else:
+        raise ValueError('unknown_adapter')
+    return items
+
+def article_excerpt(markdown: str, limit: int = 400) -> str | None:
+    """Leading prose paragraphs of a Jina-rendered page, skipping navigation, headings and link lists."""
+    body = markdown.split('Markdown Content:', 1)[-1]
+    picked = []
+    for block in re.split(r'\n\s*\n', body):
+        block = block.strip()
+        if not block or block.startswith(('#', '!', '|', '*', '-', '>', '```', '[', '=')):
+            continue
+        plain = clean_text(block, 10_000) or ''
+        links = len(re.findall(r'\]\(', block))
+        if len(plain) < 60 or links * 40 > len(plain):
+            continue
+        picked.append(plain)
+        if sum(map(len, picked)) >= limit:
+            break
+    return clean_text(' '.join(picked), limit) if picked else None
+
+def readme_excerpt(readme: str, limit: int = 400) -> str | None:
+    if readme.startswith('---'):
+        readme = readme.split('---', 2)[-1]  # YAML front matter
+    readme = re.sub(r'<[^>]+>', '\n', readme)
+    return article_excerpt(readme, limit)
+
+ENRICHED_PLATFORMS = {'hackernews', 'huggingface', 'rss'}
+
+async def enrich(platform: str, items: list[Item], cap: int = 30) -> int:
+    """Fill summaries for boards that list titles only. Best effort: a failed read keeps the item title-only."""
+    targets = [item for item in items if not item.summary][:cap]
+    semaphore = asyncio.Semaphore(3)
+    async def one(client, item):
+        async with semaphore:
+            try:
+                if platform == 'huggingface':
+                    item.summary = readme_excerpt((await get(client, f'https://huggingface.co/{item.external_id}/raw/main/README.md')).text)
+                else:
+                    item.summary = article_excerpt((await get(client, 'https://r.jina.ai/' + item.url)).text)
+            except (UpstreamError, httpx.HTTPError, ValueError):
+                pass
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=BROWSER_HEADERS) as client:
+        await asyncio.gather(*(one(client, item) for item in targets))
+    return sum(1 for item in targets if item.summary)
+
+def epoch_iso(value) -> str | None:
+    return datetime.fromtimestamp(int(value), timezone.utc).isoformat() if value else None
+
+def chinese_number(text: str) -> int | None:
+    # Zhihu heat strings such as "895 万热度"; unknown formats stay unknown.
+    match = re.search(r'([\d.]+)\s*(万|亿)?', text or '')
+    if not match:
+        return None
+    return round(float(match.group(1)) * {'万': 10_000, '亿': 100_000_000}.get(match.group(2), 1))
+
+def parse_json(source_id: str, data) -> list[Item]:
+    """Raises KeyError/TypeError/ValueError on an unexpected shape (reported as parse_failed)."""
+    if source_id == 'bilibili_popular':
+        if data['code'] in (-352, -412):
+            raise UpstreamError('rate_limited')  # Bilibili risk control
+        if data['code'] != 0:
+            raise UpstreamError('source_unavailable')
+        return [Item(external_id=v['bvid'], url=f"https://www.bilibili.com/video/{v['bvid']}", title=v['title'].strip(), rank=i+1,
+                     metrics={k: v['stat'][k] for k in ('view', 'like', 'reply', 'danmaku', 'coin', 'favorite', 'share')}, published_at=epoch_iso(v.get('pubdate')),
+                     summary=clean_text(v.get('desc')), byline=' · '.join(filter(None, [v.get('owner', {}).get('name'), v.get('tname')])) or None)
+                for i, v in enumerate(data['data']['list'])]
+    if source_id == 'hf_trending':
+        items = []
+        for model in data:
+            size = (model.get('safetensors') or {}).get('total')
+            size_label = f'{size / 1e9:.0f}B' if size and size >= 1e9 else f'{size / 1e6:.0f}M' if size else None
+            items.append(Item(external_id=model['id'], url=f"https://huggingface.co/{model['id']}", title=model['id'], rank=len(items)+1,
+                              metrics={k: model[k] for k in ('likes', 'downloads', 'trendingScore') if k in model}, published_at=feed_time(model.get('createdAt')),
+                              byline=' · '.join(filter(None, [model.get('pipeline_tag'), size_label])) or None))
+        return items
+    if source_id == 'v2ex_hot':
+        return [Item(external_id=str(t['id']), url=canonical_url(t['url']), title=t['title'].strip(), rank=i+1,
+                     metrics={'replies': t['replies']}, published_at=epoch_iso(t.get('created')),
+                     summary=clean_text(t.get('content')), byline=(t.get('node') or {}).get('title'))
+                for i, t in enumerate(data)]
+    if source_id == 'zhihu_hot':
+        items = []
+        for row in data['data']:
+            target = row['target']
+            if target.get('type') != 'question':
+                continue  # Ads and non-question cards have no stable public page.
+            heat = chinese_number(row.get('detail_text', ''))
+            metrics = {'answers': target.get('answer_count'), 'followers': target.get('follower_count')}
+            if heat is not None:
+                metrics['heat'] = heat
+            items.append(Item(external_id=str(target['id']), url=f"https://www.zhihu.com/question/{target['id']}", title=target['title'].strip(), rank=len(items)+1,
+                              metrics=metrics, published_at=epoch_iso(target.get('created')), summary=clean_text(target.get('excerpt'))))
+        return items
+    raise ValueError('unknown_adapter')
+
+ATOM = '{http://www.w3.org/2005/Atom}'
+YT = '{http://www.youtube.com/xml/schemas/2015}'
+MEDIA = '{http://search.yahoo.com/mrss/}'
+
+def feed_time(text: str | None) -> str | None:
+    if not text:
+        return None
+    text = text.strip()
+    try:
+        moment = datetime.fromisoformat(text.replace('Z', '+00:00'))
+    except ValueError:
+        moment = parsedate_to_datetime(text)  # RSS 2.0 RFC 822 dates
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).isoformat()
+
+def parse_feed(platform: str, text: str) -> list[Item]:
+    """RSS 2.0 or Atom entries, newest first. Ranks are recency order, not popularity."""
+    root = ElementTree.fromstring(text)
+    feed_title = (root.findtext(ATOM + 'title') or root.findtext('channel/title') or '').strip() or None
+    items = []
+    for entry in root.iter(ATOM + 'entry'):
+        link = next((l.get('href') for l in entry.findall(ATOM + 'link') if l.get('rel', 'alternate') == 'alternate'), None)
+        if not link:
+            continue
+        video = entry.findtext(YT + 'videoId')
+        stats = entry.find(f'{MEDIA}group/{MEDIA}community/{MEDIA}statistics')
+        items.append(Item(external_id=video or entry.findtext(ATOM + 'id') or link, url=canonical_url(link), title=(entry.findtext(ATOM + 'title') or '').strip(), rank=0,
+                          metrics={'views': int(stats.get('views'))} if stats is not None and stats.get('views') else {},
+                          published_at=feed_time(entry.findtext(ATOM + 'published') or entry.findtext(ATOM + 'updated')),
+                          summary=clean_text(entry.findtext(f'{MEDIA}group/{MEDIA}description') or entry.findtext(ATOM + 'summary') or entry.findtext(ATOM + 'content')),
+                          byline=(entry.findtext(f'{ATOM}author/{ATOM}name') or feed_title)))
+    for entry in root.iter('item'):
+        link = (entry.findtext('link') or '').strip()
+        if not link:
+            continue
+        items.append(Item(external_id=(entry.findtext('guid') or link).strip(), url=canonical_url(link), title=html.unescape((entry.findtext('title') or '').strip()), rank=0,
+                          metrics={}, published_at=feed_time(entry.findtext('pubDate')),
+                          summary=clean_text(entry.findtext('description') or entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded')), byline=feed_title))
+    items = [item for item in items if item.title and item.external_id]
+    items.sort(key=lambda item: item.published_at or '', reverse=True)
+    return items
+
+class UpstreamError(Exception):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed'}
+PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1'}
+BROWSER_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
+
+def feed_urls(source) -> list[str]:
+    config = source.config_json or {}
+    if source.platform == 'youtube':
+        return [f"https://www.youtube.com/feeds/videos.xml?channel_id={channel['id']}" for channel in config.get('channels', [])]
+    return [feed['url'] for feed in config.get('feeds', [])]
+
+async def get(client, url):
+    response = await client.get(url)
+    if response.status_code == 429:
+        raise UpstreamError('rate_limited')
+    if response.status_code in (401, 403):
+        raise UpstreamError('auth_required')
+    if response.status_code != 200:
+        raise UpstreamError('source_unavailable')
+    if len(response.content) > 4_000_000:
+        raise UpstreamError('payload_too_large')
+    return response
+
+async def read_feeds(client, source, max_age_hours):
+    """Returns (recent_items, parsed_entry_count, failed_feed_count). One broken feed doesn't sink the others."""
+    urls = feed_urls(source)
+    if not urls:
+        raise UpstreamError('no_feeds_configured')
+    semaphore = asyncio.Semaphore(4)
+    async def one(url):
+        async with semaphore:
+            try:
+                parsed = parse_feed(source.platform, (await get(client, url)).text)
+                return parsed, None if parsed else 'source_layout_changed'
+            except UpstreamError as exc:
+                return [], exc.code
+            except httpx.TimeoutException:
+                return [], 'network_timeout'
+            except httpx.HTTPError:
+                return [], 'source_unavailable'
+            except (ValueError, ElementTree.ParseError):
+                return [], 'parse_failed'
+    results = await asyncio.gather(*(one(url) for url in urls))
+    errors = [error for _, error in results if error]
+    entries = [item for parsed, _ in results for item in parsed]
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    # Feeds list old posts too; only recent ones are news. An empty recent window is a valid result.
+    recent = sorted((item for item in entries if item.published_at and item.published_at >= cutoff), key=lambda item: item.published_at, reverse=True)
+    for i, item in enumerate(recent):
+        item.rank = i + 1
+    if len(errors) == len(urls):
+        raise UpstreamError(errors[0])
+    return recent, len(entries), len(errors)
+
+async def fetch(source, limit=30, max_age_hours=48) -> Batch:
+    start = time.monotonic()
+    stamp = datetime.now(timezone.utc).isoformat()
+    adapter = ADAPTERS.get(source.platform)
+    items, error, warning, raw_count = [], None, None, 0
+    try:
+        async with httpx.AsyncClient(timeout=45, follow_redirects=adapter != 'jina', headers=BROWSER_HEADERS) as client:
+            if adapter == 'jina':
+                response = await get(client, 'https://r.jina.ai/' + source.url)
+                # Jina's Published Time may be a document publication date, not a
+                # retrieval time. Do not treat it as evidence of cache freshness.
+                items = parse_board(source.id, response.text)
+                raw_count = len(items)
+            elif adapter == 'json':
+                items = parse_json(source.id, (await get(client, source.url)).json())
+                raw_count = len(items)
+            elif adapter == 'feed':
+                items, raw_count, failed_feeds = await read_feeds(client, source, max_age_hours)
+                if failed_feeds:
+                    warning = 'some_feeds_failed'
+            else:
+                raise ValueError('unknown_adapter')
+        if not raw_count:
+            error = 'source_layout_changed'
+    except UpstreamError as exc:
+        error = exc.code
+    except httpx.TimeoutException:
+        error = 'network_timeout'
+    except httpx.HTTPError:
+        error = 'source_unavailable'
+    except (ValueError, KeyError, TypeError, ElementTree.ParseError):
+        error = 'parse_failed'
+    status = 'failed' if error else 'partial' if warning else 'success'
+    return Batch(source.id, source.board, stamp, items[:limit] if not error else [], status, error, raw_count, PARSER_VERSIONS.get(adapter, PARSER_VERSION), round((time.monotonic()-start)*1000), None, warning)

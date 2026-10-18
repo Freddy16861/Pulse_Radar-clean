@@ -5,3 +5,16 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+# Application runtime and secrets
+.venv/
+node_modules/
+frontend/dist/
+data/
+logs/
+exports/
+.env
+__pycache__/
+.pytest_cache/
+*.pyc
+*.tsbuildinfo
+.serena/cache/

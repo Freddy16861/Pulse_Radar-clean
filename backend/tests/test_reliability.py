@@ -128,3 +128,12 @@ def test_dashboard_aggregates_recent_activity(client):
     assert rows['github_trending']['failed']==1
     assert data['tasks']==[{'task_type':'scan','counts':{'queued':1}}]
     assert client.get('/api/dashboard?days=0').status_code==422
+
+def test_scan_skips_only_cooling_sources(client):
+    with Session.begin() as s:
+        s.get(Source,'hn_top').last_attempt_at=datetime.now(timezone.utc).isoformat()
+    data=client.post('/api/scans',json={}).json()
+    assert data['created'] and [x['id'] for x in data['skipped']]==['hn_top'] and data['skipped'][0]['ready_at']
+    with Session() as s:
+        ids=s.get(Task,data['task_id']).payload_json['source_ids']
+    assert 'hn_top' not in ids and 'github_trending' in ids

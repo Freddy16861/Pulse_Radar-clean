@@ -60,12 +60,14 @@ def create_scan(source_ids=None):
             if set(task.payload_json['source_ids']) & set(chosen):
                 return task.id, False
         recent = s.scalar(select(Task).where(Task.task_type=='scan',Task.status=='succeeded').order_by(Task.created_at.desc()).limit(1))
-        cooling = [source for source in sources if source.id in chosen and source.last_attempt_at and datetime.now(timezone.utc)-datetime.fromisoformat(source.last_attempt_at)<timedelta(minutes=source.min_interval_minutes)]
-        if cooling:
+        cooling = sorted(source.id for source in sources if source.id in chosen and source.last_attempt_at and datetime.now(timezone.utc)-datetime.fromisoformat(source.last_attempt_at)<timedelta(minutes=source.min_interval_minutes))
+        ready = [source_id for source_id in chosen if source_id not in cooling]
+        if not ready:
             if recent and sorted(recent.payload_json['source_ids']) == chosen:
                 return recent.id,False
             raise ValueError('source_cooldown')
-        task = Task(task_type='scan', payload_json={'source_ids': chosen})
+        # Sources still inside their interval are skipped; the rest scan now instead of blocking the whole request.
+        task = Task(task_type='scan', payload_json={'source_ids': ready, 'skipped_cooldown': cooling})
         s.add(task)
         s.flush()
         emit(s, task.id, 'task_queued')

@@ -145,7 +145,13 @@ class ScanInput(BaseModel):
 def scan(data: ScanInput):
     try:
         task_id, created = create_scan(data.source_ids)
-        return {'task_id': task_id, 'created': created, 'events_url': f'/api/tasks/{task_id}/stream'}
+        with Session() as s:
+            skipped = []
+            for source_id in s.get(Task, task_id).payload_json.get('skipped_cooldown', []):
+                source = s.get(Source, source_id)
+                ready_at = datetime.fromisoformat(source.last_attempt_at) + timedelta(minutes=source.min_interval_minutes)
+                skipped.append({'id': source.id, 'name': source.name, 'ready_at': ready_at.isoformat()})
+        return {'task_id': task_id, 'created': created, 'skipped': skipped, 'events_url': f'/api/tasks/{task_id}/stream'}
     except ValueError as exc:
         raise HTTPException(429 if str(exc)=='source_cooldown' else 400, str(exc))
 

@@ -10,6 +10,8 @@
 
 国内热榜：抖音以 sentence_id 为 external_id、URL 为 douyin.com/hot/<id>，指标 hot_value、video_count；今日头条以 ClusterIdStr 为 external_id，指标 heat；百度跳过置顶行，无热度指标；掘金以 content_id 为 external_id，指标 view/like/collect/comment_count；B站热搜词指标 heat；B站排行与综合热门共用视频字段。微博热搜解析 s.weibo.com 服务端渲染的表格（capture 的 html 模式），跳过没有名次的置顶/推广行，URL 只保留 q 参数，指标 heat，byline 带"新/热/沸/爆"标记。热榜条目没有发布时间。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
 
+条件请求（迁移 010，`feed_states`，做法借鉴 AIHOT `sources/rss.ts`）：订阅源每个地址一行，存 etag、last_modified、response_url（跟随跳转后的最终地址）、config_hash（解析设置的摘要，网页列表的选择器变了就不再沿用旧验证信息）、checked_at 与 changed_at（最后一次回 200 的时间）。下次请求带 If-None-Match / If-Modified-Since；304 且最终地址与上次相同时这个地址算"无更新"：不解析、不算失败、不触发 source_layout_changed，整个来源全部无更新时 run 为 success、count 0（任务事件 source_finished 带 unchanged 数）；304 但跳转到了别的地址时，不带验证信息重新完整读一次；没发验证信息却收到 304 视为 source_unavailable。验证信息只在该次读取成功并入库时，与入库同一个事务写入，读取失败或解析不出条目的地址保留旧值，崩溃不会跳过条目。
+
 Reddit：popular/all 单独一个订阅，其余子版合并成一个 `r/a+b+c` 订阅（limit=50），两次请求间隔 61 秒（匿名每分钟 1 次），429 时等一分钟重试一次。条目保持 hot 顺序，按订阅交替排名，同一帖子只取第一次出现。外链帖子的 URL 为被链接文章（Reddit 自身托管的图片/视频仍用讨论页），自述正文作为 summary；没有互动指标。
 
 X（`xapi`）：凭据优先取环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`，否则读 `PULSERADAR_TWITTER_CONFIG`（默认 `~/.agent-reach/config.yaml`）；缺失或失效为 auth_required。`x_trends` 调 1.1 trends/place（`config_json.woeid`），跳过推广项，URL 为 x.com 搜索页，有讨论量时附 `tweets`。`x_explore` 取 ExplorePage 里的 TimelineTrend：新闻故事 external_id 为 `story:<id>`、URL 为 x.com/i/trending/<id>，普通话题为小写名称与搜索页；"15K posts" 记为 `posts`，分类写入 byline。没有发布时间和 summary。

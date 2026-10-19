@@ -11,6 +11,9 @@ PulseRadar adapts rules, prompt text and small algorithms from AIHOT
   half-life (packages/backend/src/events/hot.ts)
 - backend/app/daily.py: the rule-based daily report and its tier bars (docs/selection.md "日报",
   industry/selection.ts)
+- backend/app/sources.py conditional_get: conditional feed requests, where only a 304 at the same
+  final URL counts as unchanged and a config change drops the validators
+  (packages/backend/src/sources/rss.ts)
 
 PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
 Python implementations are PulseRadar's own.

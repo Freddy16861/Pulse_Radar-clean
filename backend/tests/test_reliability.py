@@ -16,7 +16,7 @@ async def test_running_scan_cancel_stops_fetch(monkeypatch):
     from app import tasks
     started=asyncio.Event()
     stopped=asyncio.Event()
-    async def hanging(source,*limits):
+    async def hanging(source,*limits,**options):
         started.set()
         try:await asyncio.Event().wait()
         finally:stopped.set()

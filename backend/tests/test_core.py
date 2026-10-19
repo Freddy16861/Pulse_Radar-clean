@@ -56,7 +56,7 @@ async def test_failure_is_partial_and_keeps_previous_success(monkeypatch):
     task_id,_ = create_scan(['hn_top','github_trending','hf_trending'])
     with Session.begin() as s:
         s.get(Source,'hn_top').last_success_at = '2026-10-17T00:00:00+00:00'
-    async def mocked(source,*limits):
+    async def mocked(source,*limits,**options):
         if source.id == 'hn_top':
             return Batch(source.id,source.board,'2026-10-18T00:00:00+00:00',[],'failed','rate_limited',0,'test',10)
         return Batch(source.id,source.board,'2026-10-18T00:00:00+00:00',board(source.id,'github.md' if source.id == 'github_trending' else 'hf.json'),'success',None,1,'test',10)

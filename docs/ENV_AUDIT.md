@@ -50,6 +50,10 @@
 
 真实扫描（数据库副本）：5 个新来源全部 success；订阅源窗口为 48 小时时 YouTube 为 0 条，已改为 7 天（`max_age_hours: 168`），复扫得到 YouTube 3 条、RSS 25 条。知乎接口为非官方移动端接口，B站有风控，二者都可能随时失效，届时来源健康会显示异常而非空榜。
 
+### 条件请求实测（2026-10-19）
+
+直接请求 7 个 RSS：DeepMind（`"FkT1fg"`）、Hugging Face（弱 ETag `W/"3f6f6-…"`）、量子位带 ETag，回传 If-None-Match 后都返回 304、0 字节；OpenAI、Google AI、少数派、IT之家既无 ETag 也无 Last-Modified；YouTube 频道订阅与 Reddit RSS 也都没有。数据库副本上连续扫描 rss_feeds 两次：第一次 7 个地址全部 200，第二次 3 个 304、4 个 200，两次 run 都是 success、来源无错误。
+
 ### 国内平台实测（2026-10-19）
 
 | 来源 | 入口 | 结果 | 处理 |

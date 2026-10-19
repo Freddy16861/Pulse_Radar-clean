@@ -5,7 +5,7 @@ APIs fetched directly, RSS/Atom feeds, and signed-in social platforms (see socia
 as empty success.
 """
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
@@ -55,6 +55,8 @@ class Batch:
     duration_ms: int
     upstream_fetched_at: str | None = None
     warning: str | None = None
+    validators: dict = field(default_factory=dict)  # feed URL -> validator to save with the ingest
+    unchanged: int = 0  # feeds that answered 304 Not Modified
 
 def clean_text(text: str | None, limit: int = 400) -> str | None:
     """Plain text from HTML/Markdown snippets, cut at a sentence boundary when possible."""
@@ -368,7 +370,9 @@ def feed_tiers(source) -> dict[str, str]:
     return {}
 
 async def get(client, url, headers=None):
-    response = await client.get(url, headers=headers)
+    return checked(await client.get(url, headers=headers))
+
+def checked(response):
     if response.status_code == 429:
         raise UpstreamError('rate_limited')
     if response.status_code in (401, 403):
@@ -379,13 +383,48 @@ async def get(client, url, headers=None):
         raise UpstreamError('payload_too_large')
     return response
 
-async def read_feeds(client, source, max_age_hours):
-    """Returns (recent_items, parsed_entry_count, failed_feed_count). One broken feed doesn't sink the others."""
+async def conditional_get(client, url, previous=None, config_hash=''):
+    """GET a feed with the validators of its last read (conditional request, after AIHOT sources/rss.ts).
+
+    Returns (response, validator). response is None when the feed is unchanged: a 304 that landed on the
+    same final URL as last time. A 304 after a redirect to somewhere else says nothing about this feed
+    (ETags belong to one document), so the feed is read again without validators. Validators taken
+    under other parsing settings (config_hash) are not sent.
+    """
+    if not previous or previous.get('config_hash', '') != config_hash:
+        previous = None
+    headers = {}
+    if previous and previous.get('etag'):
+        headers['If-None-Match'] = previous['etag']
+    if previous and previous.get('last_modified'):
+        headers['If-Modified-Since'] = previous['last_modified']
+    response = await client.get(url, headers=headers or None)
+    if response.status_code == 304 and headers:
+        if str(response.url) == previous.get('response_url'):
+            return None, {**previous, 'etag': response.headers.get('etag') or previous.get('etag'),
+                          'last_modified': response.headers.get('last-modified') or previous.get('last_modified')}
+        response = await client.get(url)
+    checked(response)
+    return response, {'etag': response.headers.get('etag'), 'last_modified': response.headers.get('last-modified'),
+                      'response_url': str(response.url), 'config_hash': config_hash, 'changed': True}
+
+@dataclass
+class FeedRead:
+    items: list[Item]       # recent entries, ranked
+    raw_count: int          # entries parsed from feeds that returned content
+    failed: int             # feeds that errored
+    unchanged: int          # feeds that answered 304 (nothing new; neither a failure nor an empty board)
+    validators: dict        # feed URL -> validator of this read, saved with the ingest (tasks.execute_scan)
+
+async def read_feeds(client, source, max_age_hours, validators=None) -> FeedRead:
+    """Reads every feed of a source. One broken feed doesn't sink the others."""
     urls = feed_urls(source)
     if not urls:
         raise UpstreamError('no_feeds_configured')
     reddit = source.platform == 'reddit'
     tiers = feed_tiers(source)
+    validators = validators or {}
+    fresh_validators = {}
     semaphore = asyncio.Semaphore(1 if reddit else 4)
     async def one(url):
         async with semaphore:
@@ -393,15 +432,20 @@ async def read_feeds(client, source, max_age_hours):
                 await asyncio.sleep(REDDIT_GAP_SECONDS)
             try:
                 try:
-                    response = await get(client, url)
+                    response, validator = await conditional_get(client, url, validators.get(url))
                 except UpstreamError as exc:
                     if not (reddit and exc.code == 'rate_limited'):
                         raise
                     await asyncio.sleep(REDDIT_GAP_SECONDS)  # The per-minute budget resets; one more try.
-                    response = await get(client, url)
+                    response, validator = await conditional_get(client, url, validators.get(url))
+                if response is None:
+                    fresh_validators[url] = validator
+                    return [], 'not_modified'
                 parsed = parse_feed(source.platform, response.text)
                 for item in parsed:
                     item.tier = tiers.get(url)
+                if parsed:
+                    fresh_validators[url] = validator
                 return parsed, None if parsed else 'source_layout_changed'
             except UpstreamError as exc:
                 return [], exc.code
@@ -412,7 +456,8 @@ async def read_feeds(client, source, max_age_hours):
             except (ValueError, ElementTree.ParseError):
                 return [], 'parse_failed'
     results = await asyncio.gather(*(one(url) for url in urls))
-    errors = [error for _, error in results if error]
+    unchanged = sum(1 for _, error in results if error == 'not_modified')
+    errors = [error for _, error in results if error and error != 'not_modified']
     entries = [item for parsed, _ in results for item in parsed]
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
     # Feeds list old posts too; only recent ones are news. An empty recent window is a valid result.
@@ -429,15 +474,17 @@ async def read_feeds(client, source, max_age_hours):
         recent = sorted(filter(fresh, entries), key=lambda item: item.published_at, reverse=True)
     for i, item in enumerate(recent):
         item.rank = i + 1
-    if len(errors) == len(urls):
+    if errors and len(errors) == len(urls):
         raise UpstreamError(errors[0])
-    return recent, len(entries), len(errors)
+    return FeedRead(recent, len(entries), len(errors), unchanged, fresh_validators)
 
-async def fetch(source, limit=30, max_age_hours=48) -> Batch:
+async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
+    """validators: feed URL -> the last saved validator (feed sources only), for conditional requests."""
     start = time.monotonic()
     stamp = datetime.now(timezone.utc).isoformat()
     adapter = SOURCE_ADAPTERS.get(source.id) or ADAPTERS.get(source.platform)
     items, error, warning, raw_count = [], None, None, 0
+    read = None
     try:
         async with httpx.AsyncClient(timeout=45, follow_redirects=adapter != 'jina', headers=BROWSER_HEADERS) as client:
             if adapter == 'jina':
@@ -450,8 +497,9 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 items = parse_json(source.id, (await get(client, source.url, JSON_HEADERS.get(source.id))).json())
                 raw_count = len(items)
             elif adapter == 'feed':
-                items, raw_count, failed_feeds = await read_feeds(client, source, max_age_hours)
-                if failed_feeds:
+                read = await read_feeds(client, source, max_age_hours, validators)
+                items, raw_count = read.items, read.raw_count
+                if read.failed:
                     warning = 'some_feeds_failed'
             elif adapter in ('xapi', 'browser'):
                 if adapter == 'xapi':
@@ -466,7 +514,8 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                         item.tier = accounts.get((item.byline or '').lower())
             else:
                 raise ValueError('unknown_adapter')
-        if not raw_count:
+        # Feeds that answered 304 are "nothing new", not a page that parsed to nothing.
+        if not raw_count and not (read and read.unchanged):
             error = 'source_layout_changed'
     except (UpstreamError, SocialError) as exc:
         error = exc.code
@@ -477,4 +526,5 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
     except (ValueError, KeyError, TypeError, ElementTree.ParseError):
         error = 'parse_failed'
     status = 'failed' if error else 'partial' if warning else 'success'
-    return Batch(source.id, source.board, stamp, items[:limit] if not error else [], status, error, raw_count, PARSER_VERSIONS.get(adapter, PARSER_VERSION), round((time.monotonic()-start)*1000), None, warning)
+    return Batch(source.id, source.board, stamp, items[:limit] if not error else [], status, error, raw_count, PARSER_VERSIONS.get(adapter, PARSER_VERSION), round((time.monotonic()-start)*1000), None, warning,
+                 validators=read.validators if read and not error else {}, unchanged=read.unchanged if read else 0)

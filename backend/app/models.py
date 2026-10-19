@@ -227,3 +227,22 @@ class DailyReport(Base):
     created_at: Mapped[str] = mapped_column(default=now)
     rule_version: Mapped[str]
     content_json: Mapped[dict] = mapped_column(JSON)
+
+class FeedState(Base):
+    """What the last successful read of one feed URL said about itself (sources.conditional_get).
+
+    The validators (ETag, Last-Modified) are sent back on the next read; a 304 at the same final URL
+    means "nothing new". Saved only together with the ingest of that read, so a crash never skips items.
+    """
+    __tablename__ = 'feed_states'
+    source_id: Mapped[str] = mapped_column(ForeignKey('sources.id'), primary_key=True)
+    url: Mapped[str] = mapped_column(primary_key=True)
+    etag: Mapped[str | None]
+    last_modified: Mapped[str | None]
+    # Final URL after redirects: a 304 from a different destination says nothing about this feed.
+    response_url: Mapped[str | None]
+    # Parsing settings the validators were taken under (web lists); a change forces a full read.
+    config_hash: Mapped[str] = mapped_column(default='')
+    checked_at: Mapped[str] = mapped_column(default=now)
+    # Last read that returned content (200), as opposed to 304.
+    changed_at: Mapped[str | None]

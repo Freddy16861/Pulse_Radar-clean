@@ -5,7 +5,7 @@ from functools import wraps
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func, insert, update
 from .db import Session
-from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, now, uid
+from .models import Source, FetchRun, FeedState, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, now, uid
 from .sources import fetch, enrich, date_items, ENRICHED_PLATFORMS, DATED_PLATFORMS
 from .settings import ROOT, CONFIG, DATA
 from .tiers import best_tier
@@ -102,6 +102,17 @@ def ingest(session, source, run, batch):
             session.add(EventSignal(event_id=event.id, signal_id=signal.id))
             event.updated_at = batch.fetched_at
 
+def save_validators(session, source_id, batch):
+    """Keep each feed's validators for the next conditional request, in the same transaction as the ingest."""
+    for url, validator in batch.validators.items():
+        row = session.get(FeedState, (source_id, url)) or FeedState(source_id=source_id, url=url)
+        row.etag, row.last_modified = validator.get('etag'), validator.get('last_modified')
+        row.response_url, row.config_hash = validator.get('response_url'), validator.get('config_hash', '')
+        row.checked_at = batch.fetched_at
+        if validator.get('changed'):
+            row.changed_at = batch.fetched_at
+        session.add(row)
+
 async def execute_scan(task_id):
     with Session() as s:
         task = s.get(Task, task_id)
@@ -119,13 +130,15 @@ async def execute_scan(task_id):
                 s.flush()
                 run_id = run.id
                 emit(s, task_id, 'source_started', {'source_id': source_id})
+                validators = {row.url: {'etag': row.etag, 'last_modified': row.last_modified, 'response_url': row.response_url, 'config_hash': row.config_hash}
+                              for row in s.scalars(select(FeedState).where(FeedState.source_id == source_id))}
             limits = (CONFIG['scanning']['max_items_per_source'], CONFIG['scanning']['max_age_hours'])
-            batch = await fetch(source, *limits)
+            batch = await fetch(source, *limits, validators=validators)
             if batch.error_code in ('network_timeout','rate_limited'):
                 with Session.begin() as s:
                     emit(s,task_id,'source_retry',{'source_id':source_id,'error_code':batch.error_code,'attempt':2})
                 await asyncio.sleep(2)
-                batch = await fetch(source, *limits)
+                batch = await fetch(source, *limits, validators=validators)
             if not batch.error_code and source.platform in ENRICHED_PLATFORMS:
                 with Session() as s:
                     summarized = set(s.scalars(select(Signal.external_id).where(Signal.platform == source.platform, Signal.summary.is_not(None), Signal.external_id.in_([i.external_id for i in batch.items]))))
@@ -157,11 +170,12 @@ async def execute_scan(task_id):
                     source.consecutive_failures += 1
                 else:
                     ingest(s, source, run, batch)
+                    save_validators(s, source_id, batch)
                     source.last_success_at = batch.fetched_at
                     # Partial feed reads still count as success but stay visible in source health.
                     source.last_error = batch.warning
                     source.consecutive_failures = 0
-                emit(s, task_id, 'source_finished', {'source_id': source_id, 'status': batch.status, 'count': len(batch.items), 'error_code': batch.error_code or batch.warning})
+                emit(s, task_id, 'source_finished', {'source_id': source_id, 'status': batch.status, 'count': len(batch.items), 'error_code': batch.error_code or batch.warning, 'unchanged': batch.unchanged})
     group = asyncio.gather(*(one(source_id) for source_id in ids))
     cancellation_requested=False
     try:

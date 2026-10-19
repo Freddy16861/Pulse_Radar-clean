@@ -247,13 +247,49 @@ def parse_tiktok(bodies: list[str]) -> list[dict]:
     return rows
 
 
-# Which pages to open, which API responses to keep and how far to scroll, per source.
+def parse_weibo_hot(pages: list[str]) -> list[dict]:
+    """s.weibo.com hot-search table (server-rendered once the visitor check passes). Unranked rows (pinned, ads) are skipped."""
+    rows = []
+    for page in pages:
+        board = '微博科技热搜' if 'cate=tech" title="科技" class="cur"' in page else '微博热搜'
+        for row in re.findall(r'<tr[^>]*>\s*<td class="td-01[^"]*">(.*?)</td>\s*<td class="td-02">(.*?)</td>\s*<td class="td-03">(.*?)</td>', page, re.S):
+            rank, cell, flag = row
+            link = re.search(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', cell)
+            if not rank.strip().isdigit() or not link:
+                continue
+            query = parse_qs(urlsplit(link.group(1).replace('&amp;', '&')).query).get('q', [link.group(2)])[0]
+            heat = re.findall(r'(\d+)', re.sub(r'<a .*?</a>', '', cell, flags=re.S))
+            label = re.search(r'>([新热沸爆荐])<', flag)
+            title = link.group(2).strip()
+            rows.append({'external_id': title.strip('#'), 'url': 'https://s.weibo.com/weibo?q=' + quote(query), 'title': title.strip('#'),
+                         'metrics': {'heat': int(heat[-1])} if heat else {}, 'byline': ' · '.join([board] + ([label.group(1)] if label else []))})
+    return rows
+
+
+def parse_bilibili_rank(bodies: list[str]) -> list[dict]:
+    from .sources import bili_rows
+    for body in reversed(bodies):  # the last ranking call is the one for the open tab
+        rows = bili_rows(json.loads(body))
+        if rows:
+            return rows
+    return []
+
+
+# Per source: pages to open, API responses to keep (URL or GraphQL operation name), login redirect,
+# scroll steps, and whether to parse the rendered HTML instead of API responses.
+def _browser(urls, markers, parse, login=None, scrolls=4, html=False):
+    return {'urls': urls, 'markers': markers, 'parse': parse, 'login': login, 'scrolls': scrolls, 'html': html}
+
 BROWSER_SOURCES = {
-    'instagram_explore': (['https://www.instagram.com/explore/', 'https://www.instagram.com/reels/'], ('instagram.com/graphql', 'instagram.com/api/'), parse_instagram, 'instagram.com/accounts/login', 4),
-    'facebook_reels': (['https://www.facebook.com/reel/'], ('facebook.com/api/graphql',), parse_facebook, 'facebook.com/login', 4),
-    'tiktok_explore': (['https://www.tiktok.com/explore'], ('/api/explore/item_list', '/api/prefetch/explore/item_list', '/api/recommend/item_list'), parse_tiktok, None, 4),
+    'instagram_explore': _browser(['https://www.instagram.com/explore/', 'https://www.instagram.com/reels/'], ('instagram.com/graphql', 'instagram.com/api/'), parse_instagram, 'instagram.com/accounts/login'),
+    'facebook_reels': _browser(['https://www.facebook.com/reel/'], ('facebook.com/api/graphql',), parse_facebook, 'facebook.com/login'),
+    'tiktok_explore': _browser(['https://www.tiktok.com/explore'], ('/api/explore/item_list', '/api/prefetch/explore/item_list', '/api/recommend/item_list'), parse_tiktok),
     # For You follows the signed-in account's interests (explore follows the IP's region); one video per ArrowDown.
-    'tiktok_foryou': (['https://www.tiktok.com/foryou'], ('/api/recommend/item_list', '/api/preload/item_list'), parse_tiktok, None, 10),
+    'tiktok_foryou': _browser(['https://www.tiktok.com/foryou'], ('/api/recommend/item_list', '/api/preload/item_list'), parse_tiktok, scrolls=10),
+    # No login needed: a real browser passes Sina's visitor check and Bilibili's risk control.
+    'weibo_tech': _browser(['https://s.weibo.com/top/summary?cate=tech'], (), parse_weibo_hot, scrolls=0, html=True),
+    'weibo_hot': _browser(['https://s.weibo.com/top/summary?cate=realtimehot'], (), parse_weibo_hot, scrolls=0, html=True),
+    'bilibili_rank': _browser(['https://www.bilibili.com/v/popular/rank/knowledge'], ('/x/web-interface/ranking/v2',), parse_bilibili_rank, scrolls=1),
 }
 
 
@@ -266,11 +302,12 @@ def _chrome_version() -> str:
         return '130.0.0.0'
 
 
-async def capture(urls, markers, login_marker=None, scrolls=4, settle=8, per_page=False):
+async def capture(urls, markers, login_marker=None, scrolls=4, settle=8, per_page=False, html=False):
     """Open pages in the signed-in headless profile and return the matching API response bodies.
 
     A marker matches the response URL or the GraphQL operation name (x-fb-friendly-name), since
-    Instagram sends every query to the same /api/graphql URL. per_page=True groups bodies by page URL.
+    Instagram sends every query to the same /api/graphql URL. per_page=True groups bodies by page URL;
+    html=True also keeps each page's rendered HTML (for server-rendered boards).
     """
     if not CHROME.exists():
         raise SocialError('browser_unavailable')
@@ -308,6 +345,8 @@ async def capture(urls, markers, login_marker=None, scrolls=4, settle=8, per_pag
                         await page.mouse.wheel(0, 2500)
                         await page.keyboard.press('ArrowDown')
                         await asyncio.sleep(2.5)
+                    if html:
+                        pages.setdefault(url, []).append(await page.content())
                 if pending:
                     await asyncio.gather(*pending, return_exceptions=True)
             except PlaywrightError:
@@ -344,6 +383,6 @@ async def read_browser(source, max_age_hours=168):
     """Returns (rows, parsed_count, warning)."""
     if source.id == 'instagram_accounts':
         return await read_instagram_accounts(source, max_age_hours)
-    urls, markers, parse, login_marker, scrolls = BROWSER_SOURCES[source.id]
-    rows = parse(await capture(urls, markers, login_marker, scrolls=scrolls))
+    spec = BROWSER_SOURCES[source.id]
+    rows = spec['parse'](await capture(spec['urls'], spec['markers'], spec['login'], scrolls=spec['scrolls'], html=spec['html']))
     return rows, len(rows), None

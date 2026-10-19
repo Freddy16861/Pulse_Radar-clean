@@ -44,11 +44,28 @@
 | B站科技区排行 | ranking/v2?rid=188 | 返回风控码 -352（同接口 rid=0、36 正常） | 未接入；-352 记为 rate_limited 可重试一次 |
 | V2EX 最热 | www.v2ex.com/api/topics/hot.json | 6/6 成功，每次 9 条 | 已接入 |
 | 知乎热榜 | api.zhihu.com/topstory/hot-list | 6/6 成功，每次 30 条，含热度 | 已接入；www.zhihu.com 的 v3 接口返回 401 |
-| 微博热搜 | weibo.com/ajax/side/hotSearch、hot_band、m.weibo.cn、经 Jina 读 s.weibo.com | 6/6 返回 403 或 Sina Visitor System 访客页 | 免登录不可稳定读取，未接入 |
+| 微博热搜 | weibo.com/ajax/side/hotSearch、hot_band、m.weibo.cn、经 Jina 读 s.weibo.com | 6/6 返回 403 或 Sina Visitor System 访客页 | 直接请求不可读；无头 Chrome 可读，见下节 |
 | YouTube 频道 | youtube.com/feeds/videos.xml?channel_id= | 4 个频道全部成功，每个 15 条 | 已接入，频道可在设置页编辑 |
 | RSS | OpenAI、DeepMind、Google AI、Hugging Face Blog | 4 个均成功；Anthropic 无公开 RSS（404） | 已接入，订阅源可在设置页编辑 |
 
 真实扫描（数据库副本）：5 个新来源全部 success；订阅源窗口为 48 小时时 YouTube 为 0 条，已改为 7 天（`max_age_hours: 168`），复扫得到 YouTube 3 条、RSS 25 条。知乎接口为非官方移动端接口，B站有风控，二者都可能随时失效，届时来源健康会显示异常而非空榜。
+
+### 国内平台实测（2026-10-19）
+
+| 来源 | 入口 | 结果 | 处理 |
+|---|---|---|---|
+| 微博热搜 | 无头 Chrome（未登录、全新配置）打开 s.weibo.com/top/summary?cate=tech / realtimehot | 自动通过新浪访客验证；科技 30 条、总榜 52 条（含 1 条置顶），服务端渲染表格带热度；直接请求 weibo.com/ajax 为 403、m.weibo.cn 为访客页 | 已接入科技热搜与总热搜 |
+| B站分区排行 | ranking/v2 直连 / 浏览器打开 /v/popular/rank/knowledge | 直连 rid=0/36/188 均为 -352；浏览器打开时同一接口返回 100 条 | 已接入知识区排行（浏览器） |
+| B站热搜词 | s.search.bilibili.com/main/hotword | 直连 30 条，带 heat_score | 已接入 |
+| 抖音热榜 | douyin.com/aweme/v1/web/hot/search/list（带 Referer） | 直连 50 条，带 hot_value、video_count | 已接入 |
+| 今日头条热榜 | toutiao.com/hot-event/hot-board | 直连 50 条，带 HotValue | 已接入 |
+| 百度热搜 | top.baidu.com/api/board?platform=wise | 直连 51 条（含 1 条置顶），无热度值 | 已接入 |
+| 掘金热榜 | api.juejin.cn article_rank | 直连 50 条，带阅读/点赞/收藏 | 已接入 |
+| 量子位 / 少数派 / IT之家 | RSS | 10 / 10 / 60 条 | 加入 RSS 订阅 |
+| 小红书 | 无头 Chrome 打开 /explore | 未登录弹登录框，页面 __INITIAL_STATE__ 有 31 条推荐（标题、点赞、作者）；签名接口无法直连 | 待登录后实测 |
+| 机器之心 / 36氪 / 虎嗅 / 快手 | RSS、newsflash 接口 | RSS 返回 HTML；快讯为 2020 年数据；连接超时 | 未接入 |
+
+端到端扫描（数据库副本）：8 个来源全部 success，整次 38 秒；浏览器来源微博各约 23 秒、B站排行约 14 秒，其余接口 1–2 秒。
 
 ### Reddit / X / TikTok / Facebook / Instagram 实测（2026-10-19）
 

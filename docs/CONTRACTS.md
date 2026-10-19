@@ -6,7 +6,9 @@
 
 `Batch` 包含 source_id、board、fetched_at、items、status、error_code、raw_count、parser_version、duration_ms、upstream_fetched_at（未知保持空）。没有可识别条目时为 source_layout_changed，不能当作成功空榜。
 
-五种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道、RSS/Atom、Reddit 子版）、`xapi`（twitter-cli 的 Cookie 客户端）、`browser`（无头 Chrome 复用登录态，Instagram/Facebook/TikTok）。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
+五种适配器：`jina`（HTML 榜单经 Jina Reader）、`json`（B站/V2EX/知乎公开接口直连）、`feed`（YouTube 频道、RSS/Atom、Reddit 子版）、`xapi`（twitter-cli 的 Cookie 客户端）、`browser`（无头 Chrome，Instagram/Facebook/TikTok 复用登录态；微博热搜与 B站排行无需登录）。适配器按平台选择，个别来源可由 `SOURCE_ADAPTERS` 覆盖（`bilibili_rank` 走浏览器）；JSON 来源可在 `JSON_HEADERS` 指定请求头（抖音需 Referer）。
+
+国内热榜：抖音以 sentence_id 为 external_id、URL 为 douyin.com/hot/<id>，指标 hot_value、video_count；今日头条以 ClusterIdStr 为 external_id，指标 heat；百度跳过置顶行，无热度指标；掘金以 content_id 为 external_id，指标 view/like/collect/comment_count；B站热搜词指标 heat；B站排行与综合热门共用视频字段。微博热搜解析 s.weibo.com 服务端渲染的表格（capture 的 html 模式），跳过没有名次的置顶/推广行，URL 只保留 q 参数，指标 heat，byline 带"新/热/沸/爆"标记。热榜条目没有发布时间。订阅源的频道/地址/子版存于 `sources.config_json`，可通过 PATCH 修改；YouTube 只接受 UC 频道 ID，RSS 只接受 https 公网地址，Reddit 只接受子版名（最多 10 个）。
 
 Reddit：popular/all 单独一个订阅，其余子版合并成一个 `r/a+b+c` 订阅（limit=50），两次请求间隔 61 秒（匿名每分钟 1 次），429 时等一分钟重试一次。条目保持 hot 顺序，按订阅交替排名，同一帖子只取第一次出现。外链帖子的 URL 为被链接文章（Reddit 自身托管的图片/视频仍用讨论页），自述正文作为 summary；没有互动指标。
 

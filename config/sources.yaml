@@ -43,6 +43,64 @@ sources:
     url: https://api.zhihu.com/topstory/hot-list?limit=50
     enabled: true
     min_interval_minutes: 60
+  # Chinese boards, login-free (verified 2026-10-19). Public JSON APIs read directly:
+  - id: douyin_hot
+    name: 抖音 · 热榜
+    platform: douyin
+    board: hot
+    url: https://www.douyin.com/aweme/v1/web/hot/search/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&detail_list=1
+    enabled: true
+    min_interval_minutes: 60
+  - id: toutiao_hot
+    name: 今日头条 · 热榜
+    platform: toutiao
+    board: hot
+    url: https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc
+    enabled: true
+    min_interval_minutes: 60
+  - id: baidu_hot
+    name: 百度 · 热搜
+    platform: baidu
+    board: realtime
+    url: https://top.baidu.com/api/board?platform=wise&tab=realtime
+    enabled: true
+    min_interval_minutes: 60
+  - id: juejin_hot
+    name: 掘金 · 热榜
+    platform: juejin
+    board: hot
+    url: https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot
+    enabled: true
+    min_interval_minutes: 120
+  - id: bilibili_hotword
+    name: B站 · 热搜词
+    platform: bilibili
+    board: hotword
+    url: https://s.search.bilibili.com/main/hotword?limit=30
+    enabled: true
+    min_interval_minutes: 60
+  # Read with headless Chrome but no login: it passes Sina's visitor check and Bilibili's risk control (-352).
+  - id: weibo_tech
+    name: 微博 · 科技热搜
+    platform: weibo
+    board: tech
+    url: https://s.weibo.com/top/summary?cate=tech
+    enabled: true
+    min_interval_minutes: 60
+  - id: weibo_hot
+    name: 微博 · 热搜
+    platform: weibo
+    board: realtime
+    url: https://s.weibo.com/top/summary?cate=realtimehot
+    enabled: true
+    min_interval_minutes: 60
+  - id: bilibili_rank
+    name: B站 · 知识区排行
+    platform: bilibili
+    board: rank_knowledge
+    url: https://www.bilibili.com/v/popular/rank/knowledge
+    enabled: true
+    min_interval_minutes: 120
   # Feed sources: the list lives in config_json and is editable in Settings.
   - id: youtube_channels
     name: YouTube · 关注频道
@@ -70,6 +128,9 @@ sources:
         - {url: 'https://deepmind.google/blog/rss.xml', name: Google DeepMind}
         - {url: 'https://blog.google/innovation-and-ai/technology/ai/rss/', name: Google AI}
         - {url: 'https://huggingface.co/blog/feed.xml', name: Hugging Face Blog}
+        - {url: 'https://www.qbitai.com/feed', name: 量子位}
+        - {url: 'https://sspai.com/feed', name: 少数派}
+        - {url: 'https://www.ithome.com/rss/', name: IT之家}
   # Reddit's official RSS needs no login (the .json API is blocked). No vote counts in RSS; posts keep hot order.
   - id: reddit_hot
     name: Reddit · 热门

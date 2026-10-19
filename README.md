@@ -4,12 +4,12 @@
 
 ## 当前可用
 
-- 16 个来源。免登录 9 个：HN、GitHub Trending（Agent Reach 推荐的 Jina Reader 后端）；Hugging Face 官方 API、B站综合热门、V2EX 最热、知乎热榜（直接读取公开接口）；YouTube 关注频道、RSS AI 官方博客、Reddit 热门（订阅源，只收近 7 天发布，可在设置页编辑）。需要登录 7 个：X 热门榜（美国）、X 探索推荐、Instagram 探索与 Reels、Instagram 关注账号、Facebook Reels、TikTok 探索、TikTok 为你推荐。
+- 24 个来源。免登录 17 个：HN、GitHub Trending（Agent Reach 推荐的 Jina Reader 后端）；Hugging Face 官方 API、B站综合热门、V2EX 最热、知乎热榜、抖音热榜、今日头条热榜、百度热搜、掘金热榜、B站热搜词（直接读取公开接口）；微博科技热搜、微博热搜、B站知识区排行（后台无头浏览器，无需登录）；YouTube 关注频道、RSS 订阅（AI 官方博客与量子位、少数派、IT之家）、Reddit 热门（订阅源，只收近 7 天发布，可在设置页编辑）。需要登录 7 个：X 热门榜（美国）、X 探索推荐、Instagram 探索与 Reels、Instagram 关注账号、Facebook Reels、TikTok 探索、TikTok 为你推荐。
 - Reddit：读官方 RSS（匿名 .json 已被封），默认 r/popular + AI 子版（LocalLLaMA、singularity、OpenAI、ClaudeAI、MachineLearning，后者合并成一个订阅）。RSS 没有点赞/评论数；匿名每分钟只允许 1 次请求，所以这个来源一次扫描约 1 分钟。外链帖子使用被链接文章的地址，能和 HN 等平台的同一篇文章合并。
 - X：用 twitter-cli 和 Agent Reach 里配置的专用账号 Cookie（`~/.agent-reach/config.yaml`，或环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`）读 X 官方接口：热门榜（地点由 `config_json.woeid` 决定，默认美国）和探索页"为你推荐"（新闻式热点，带讨论量，按账号兴趣推荐）。不打开浏览器。凭据只在进程内使用，不写入项目、不打印。
 - Instagram、Facebook、TikTok：扫描时在后台启动无头 Chrome（本机 Google Chrome，不另下载浏览器），复用专用配置目录 `data/browser-profile` 里登录的专用账号，只收集平台网页自己请求到的数据：Instagram 探索页与 Reels（赞、评论）、Facebook Reels（赞、评论、分享）、TikTok 探索页与"为你推荐"（播放、赞、评论、分享）。TikTok 探索页按 IP 所在地区推荐（登录与否都一样）；"为你推荐"、Instagram、Facebook 按登录账号的兴趣推荐，想多看 AI 内容，要在手机上用专用账号关注 AI 账号、给 AI 视频点赞，并用 TikTok"内容偏好 → 过滤关键词"屏蔽无关标签。TikTok 的搜索、话题页和账号主页在无头浏览器里会弹滑块验证码，不接入。Instagram 账号主页不弹验证码，"Instagram · 关注账号"直接读设置页里填的账号（默认 openai、chatgpt、nvidia、googledeepmind、runwayapp、microsoft，最多 10 个，每个约 11 秒），只收近 7 天的帖子，不需要专用账号真的去关注。三者共用一个配置目录，依次读取，每个 20–60 秒。
 - 这几个平台的自动读取通常违反平台使用条款，账号有被限制的风险，务必用专用账号、保持低频；网页改版会让解析失效，届时来源健康会显示"来源页面结构变化"。
-- 微博热搜免登录被 Sina Visitor System 拦截，未接入；小红书需要登录态，未接入。见 [环境审计](docs/ENV_AUDIT.md)。
+- 国内平台（2026-10-19 实测）：微博直接请求接口返回 403/访客验证页，但无头 Chrome 能自动通过新浪访客验证，读 s.weibo.com 热搜页（科技分类最贴近 AI 选题）；B站分区排行直接请求返回风控码 -352，用浏览器打开排行榜页即可。小红书未登录会弹登录框，待用专用账号登录后再测；机器之心 RSS 失效、36氪快讯接口返回 2020 年旧数据、虎嗅与快手连接超时、微信公众号无公开渠道，均未接入。见 [环境审计](docs/ENV_AUDIT.md)。
 - 内容补全：保存来源自带的简介、作者/频道/节点和真实互动数据（分数、评论、星数、播放、热度等）；HN 文章、无简介的 RSS 文章与 Reddit 外链文章经 Jina 读取开头段落，HF 读取模型卡开头，每次扫描最多补读 30 条。
 - AI 加工：每次扫描成功后自动排队"AI 加工"任务，用 Pi 默认模型每批 20 条生成中文标题、一句话说明、关注理由、分类与频道相关度；只依据来源标题、简介和数据，无简介时标注"仅凭标题"。首页按分类筛选，排序改用相关度。可在 `config/app.yaml` 的 `pi.automatic_digest` 关闭。
 - 今日简报（首页）：AI 加工后自动生成，把过去 48 小时讲同一件事的多平台条目合并成话题，每个话题写清发生了什么、为什么重要、热度与信号、可做角度，并附原文链接；可手动重新生成，每次保存为新快照。真实运行：120 条候选整理出 12 个话题约 1 分钟。

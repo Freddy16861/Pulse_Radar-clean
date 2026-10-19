@@ -12,7 +12,7 @@ import html
 from itertools import zip_longest
 import re
 import time
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree
 import httpx
 from . import social
@@ -170,17 +170,45 @@ def chinese_number(text: str) -> int | None:
         return None
     return round(float(match.group(1)) * {'万': 10_000, '亿': 100_000_000}.get(match.group(2), 1))
 
+def bili_rows(data) -> list[dict]:
+    """Bilibili video lists (popular, rankings) share one item shape."""
+    if data['code'] in (-352, -412):
+        raise UpstreamError('rate_limited')  # Bilibili risk control
+    if data['code'] != 0:
+        raise UpstreamError('source_unavailable')
+    return [dict(external_id=v['bvid'], url=f"https://www.bilibili.com/video/{v['bvid']}", title=v['title'].strip(),
+                 metrics={k: v['stat'][k] for k in ('view', 'like', 'reply', 'danmaku', 'coin', 'favorite', 'share') if k in v['stat']}, published_at=epoch_iso(v.get('pubdate')),
+                 summary=clean_text(v.get('desc')), byline=' · '.join(filter(None, [v.get('owner', {}).get('name'), v.get('tname')])) or None)
+            for v in data['data']['list']]
+
 def parse_json(source_id: str, data) -> list[Item]:
     """Raises KeyError/TypeError/ValueError on an unexpected shape (reported as parse_failed)."""
     if source_id == 'bilibili_popular':
-        if data['code'] in (-352, -412):
-            raise UpstreamError('rate_limited')  # Bilibili risk control
-        if data['code'] != 0:
-            raise UpstreamError('source_unavailable')
-        return [Item(external_id=v['bvid'], url=f"https://www.bilibili.com/video/{v['bvid']}", title=v['title'].strip(), rank=i+1,
-                     metrics={k: v['stat'][k] for k in ('view', 'like', 'reply', 'danmaku', 'coin', 'favorite', 'share')}, published_at=epoch_iso(v.get('pubdate')),
-                     summary=clean_text(v.get('desc')), byline=' · '.join(filter(None, [v.get('owner', {}).get('name'), v.get('tname')])) or None)
-                for i, v in enumerate(data['data']['list'])]
+        return [Item(rank=i + 1, **row) for i, row in enumerate(bili_rows(data))]
+    if source_id == 'bilibili_hotword':
+        return [Item(external_id=w['keyword'], url='https://search.bilibili.com/all?keyword=' + quote(w['keyword']), title=(w.get('show_name') or w['keyword']).strip(),
+                     rank=i + 1, metrics={'heat': w['heat_score']} if w.get('heat_score') else {}, byline='B站热搜')
+                for i, w in enumerate(data['list'])]
+    if source_id == 'douyin_hot':
+        return [Item(external_id=str(w.get('sentence_id') or w['word']), url=f"https://www.douyin.com/hot/{w['sentence_id']}" if w.get('sentence_id') else 'https://www.douyin.com/search/' + quote(w['word']),
+                     title=w['word'].strip(), rank=i + 1, metrics={k: w[k] for k in ('hot_value', 'video_count') if isinstance(w.get(k), int)}, byline='抖音热榜')
+                for i, w in enumerate(data['data']['word_list'])]
+    if source_id == 'toutiao_hot':
+        return [Item(external_id=t['ClusterIdStr'], url=f"https://www.toutiao.com/trending/{t['ClusterIdStr']}/", title=t['Title'].strip(), rank=i + 1,
+                     metrics={'heat': int(t['HotValue'])} if str(t.get('HotValue', '')).isdigit() else {}, byline='今日头条热榜')
+                for i, t in enumerate(data['data'])]
+    if source_id == 'baidu_hot':
+        rows = [row for row in data['data']['cards'][0]['content'][0]['content'] if not row.get('isTop')]  # the pinned row is not ranked by heat
+        return [Item(external_id=row['word'], url=canonical_url(row['url']), title=row['word'].strip(), rank=i + 1, metrics={}, byline='百度热搜')
+                for i, row in enumerate(rows)]
+    if source_id == 'juejin_hot':
+        items = []
+        for row in data['data']:
+            content, counter = row['content'], row.get('content_counter') or {}
+            items.append(Item(external_id=content['content_id'], url=f"https://juejin.cn/post/{content['content_id']}", title=content['title'].strip(), rank=len(items) + 1,
+                              metrics={k: counter[k] for k in ('view', 'like', 'collect', 'comment_count') if isinstance(counter.get(k), int)},
+                              summary=clean_text(content.get('brief')), byline=(row.get('author') or {}).get('name')))
+        return items
     if source_id == 'hf_trending':
         items = []
         for model in data:
@@ -278,7 +306,11 @@ class UpstreamError(Exception):
         super().__init__(code)
 
 ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed',
-            'x': 'xapi', 'instagram': 'browser', 'facebook': 'browser', 'tiktok': 'browser'}
+            'x': 'xapi', 'instagram': 'browser', 'facebook': 'browser', 'tiktok': 'browser',
+            'weibo': 'browser', 'douyin': 'json', 'toutiao': 'json', 'baidu': 'json', 'juejin': 'json'}
+# Per-source exceptions: Bilibili rankings need a real browser (direct calls get risk code -352).
+SOURCE_ADAPTERS = {'bilibili_rank': 'browser'}
+JSON_HEADERS = {'douyin_hot': {'Referer': 'https://www.douyin.com/'}}
 PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1', 'xapi': 'twitter-cli-v1', 'browser': 'headless-chrome-v1'}
 REDDIT_GAP_SECONDS = 61  # Anonymous Reddit feeds allow one request per minute (x-ratelimit-reset), then 429.
 BROWSER_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
@@ -295,8 +327,8 @@ def feed_urls(source) -> list[str]:
         return urls + ([f"https://www.reddit.com/r/{'+'.join(picked)}/.rss?limit=50"] if picked else [])
     return [feed['url'] for feed in config.get('feeds', [])]
 
-async def get(client, url):
-    response = await client.get(url)
+async def get(client, url, headers=None):
+    response = await client.get(url, headers=headers)
     if response.status_code == 429:
         raise UpstreamError('rate_limited')
     if response.status_code in (401, 403):
@@ -361,7 +393,7 @@ async def read_feeds(client, source, max_age_hours):
 async def fetch(source, limit=30, max_age_hours=48) -> Batch:
     start = time.monotonic()
     stamp = datetime.now(timezone.utc).isoformat()
-    adapter = ADAPTERS.get(source.platform)
+    adapter = SOURCE_ADAPTERS.get(source.id) or ADAPTERS.get(source.platform)
     items, error, warning, raw_count = [], None, None, 0
     try:
         async with httpx.AsyncClient(timeout=45, follow_redirects=adapter != 'jina', headers=BROWSER_HEADERS) as client:
@@ -372,7 +404,7 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 items = parse_board(source.id, response.text)
                 raw_count = len(items)
             elif adapter == 'json':
-                items = parse_json(source.id, (await get(client, source.url)).json())
+                items = parse_json(source.id, (await get(client, source.url, JSON_HEADERS.get(source.id))).json())
                 raw_count = len(items)
             elif adapter == 'feed':
                 items, raw_count, failed_feeds = await read_feeds(client, source, max_age_hours)

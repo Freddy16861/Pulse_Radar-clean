@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import threading
 from functools import wraps
 from datetime import datetime, timezone, timedelta
@@ -279,6 +280,8 @@ async def worker():
         except asyncio.CancelledError:
             raise
         except Exception:
+            # Without this the traceback is lost: the task only records internal_error.
+            logging.getLogger(__name__).exception('task %s (%s) failed', task_id, kind)
             with Session.begin() as s:
                 task = s.get(Task, task_id)
                 task.status = 'failed'

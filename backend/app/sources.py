@@ -662,6 +662,9 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
                         item.tier = accounts.get((item.byline or '').lower())
             else:
                 raise ValueError('unknown_adapter')
+        # Upstreams can list one entry twice (X trends did); one fetch run keeps one snapshot per signal.
+        seen = set()
+        items = [item for item in items if not (item.external_id in seen or seen.add(item.external_id))]
         # Feeds that answered 304 are "nothing new", not a page that parsed to nothing.
         if not raw_count and not (read and read.unchanged):
             error = 'source_layout_changed'

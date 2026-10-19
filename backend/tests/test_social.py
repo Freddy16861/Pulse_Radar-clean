@@ -134,3 +134,30 @@ def test_instagram_accounts_are_seeded_and_validated(client):
     assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': '../x'}]}).status_code == 422
     assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': f'a{i}'} for i in range(11)]}).status_code == 422
     assert client.patch('/api/sources/instagram_explore', json={'accounts': []}).status_code == 400
+
+async def test_duplicate_x_trend_does_not_fail_scan(monkeypatch):
+    # X listed "Cowboys" twice in one trends response; the second snapshot hit the
+    # (fetch_run_id, signal_id) unique constraint and failed the whole scan as internal_error.
+    from sqlalchemy import select
+    from twitter_cli import client as tc
+    from app.db import Session
+    from app.models import Signal, Snapshot, Task
+    from app.tasks import create_scan, execute_scan
+    monkeypatch.setenv('TWITTER_AUTH_TOKEN', 'test-token')
+    monkeypatch.setenv('TWITTER_CT0', 'test-ct0')
+    trend = {'name': 'Cowboys', 'url': 'http://twitter.com/search?q=Cowboys', 'promoted_content': None, 'tweet_volume': None}
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        def _api_get(self, url):
+            return [{'trends': [trend, dict(trend), {**trend, 'name': 'Dak Prescott'}], 'locations': [{'name': 'United States'}]}]
+    monkeypatch.setattr(tc, 'TwitterClient', FakeClient)
+    batch = await fetch(source('x_trends', 'x'))
+    assert [item.title for item in batch.items] == ['Cowboys', 'Dak Prescott'] and batch.raw_count == 3
+    task_id, _ = create_scan(['x_trends'])
+    await execute_scan(task_id)
+    with Session() as s:
+        assert s.get(Task, task_id).status == 'succeeded'
+        signals = s.scalars(select(Signal).where(Signal.platform == 'x')).all()
+        assert sorted(signal.title for signal in signals) == ['Cowboys', 'Dak Prescott']
+        assert len(s.scalars(select(Snapshot).where(Snapshot.source_id == 'x_trends')).all()) == 2

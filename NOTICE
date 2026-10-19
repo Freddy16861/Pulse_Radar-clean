@@ -1,0 +1,36 @@
+PulseRadar adapts rules, prompt text and small algorithms from AIHOT
+(https://github.com/KKKKhazix/AIHOT), used under the MIT License below:
+
+- backend/app/freshness.py: the "旧文不刷屏" rule (docs/sources.md)
+- backend/app/tiers.py: source tiers T1 / T1_5 / T2 and their threshold gaps (industry/selection.ts)
+- backend/app/cluster.py: the four relations and their definitions, the judging method
+  (industry/prompts/group-definitions.md, group-method.md, group-batch.md), the 14-day recall
+  window, the lexical recall fallback and the confidence bars (packages/backend/src/events/relate.ts,
+  recall.ts, group.ts)
+
+PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
+Python implementations are PulseRadar's own.
+
+---
+
+MIT License
+
+Copyright (c) 2026 数字生命卡兹克
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

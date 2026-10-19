@@ -173,3 +173,46 @@ class Brief(Base):
     created_at: Mapped[str] = mapped_column(default=now, index=True)
     model_name: Mapped[str]
     content_json: Mapped[dict] = mapped_column(JSON)
+
+class Story(Base):
+    """A persistent event cluster: reports of one real-world occurrence and its direct developments (cluster.py)."""
+    __tablename__ = 'stories'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    created_at: Mapped[str] = mapped_column(default=now)
+
+class EventCluster(Base):
+    """Where an event (one canonical URL) belongs. status 'pending' rows wait for a judgement; locked rows were set by hand."""
+    __tablename__ = 'event_clusters'
+    __table_args__ = (Index('ix_event_cluster_story', 'story_id'),)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'), primary_key=True)
+    status: Mapped[str] = mapped_column(default='pending')
+    story_id: Mapped[str | None] = mapped_column(ForeignKey('stories.id'))
+    # Reports of the same occurrence share this label inside a story; a development gets its own.
+    occurrence_id: Mapped[str | None]
+    # root (started the story), occurrence (same happening), development (a direct follow-up), roundup (multi-topic digest, never joins).
+    role: Mapped[str | None]
+    relation: Mapped[str | None]
+    confidence: Mapped[float | None] = mapped_column(Float)
+    matched_event_id: Mapped[str | None]
+    # pi / lexical (near-identical text) / root (no candidate) / unjudged (gave up after failed calls) / manual.
+    method: Mapped[str | None]
+    model: Mapped[str | None]
+    attempts: Mapped[int] = mapped_column(default=0)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    decided_at: Mapped[str | None]
+
+class EventRelation(Base):
+    """Every relation the model gave between a new event and a candidate, kept as the audit trail of clustering."""
+    __tablename__ = 'event_relations'
+    __table_args__ = (Index('ix_event_relation_event', 'event_id'),)
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'))
+    candidate_event_id: Mapped[str] = mapped_column(ForeignKey('events.id'))
+    relation: Mapped[str]
+    confidence: Mapped[float] = mapped_column(Float)
+    note: Mapped[str] = mapped_column(Text, default='')
+    similarity: Mapped[float] = mapped_column(Float)
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    task_id: Mapped[str | None] = mapped_column(ForeignKey('task_runs.id'))
+    created_at: Mapped[str] = mapped_column(default=now)

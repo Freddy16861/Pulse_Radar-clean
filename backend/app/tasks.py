@@ -197,10 +197,10 @@ async def execute_scan(task_id):
     if finished in ('succeeded', 'partial') and CONFIG['pi'].get('automatic_digest', False):
         from .digest import create_digest
         digest_id, _ = create_digest(source='scan')
-        # Nothing new to digest: still refresh the brief if the last one is stale (digest chains it otherwise).
-        if not digest_id and CONFIG['pi'].get('automatic_brief', False):
-            from .brief import create_brief
-            create_brief(source='scan', if_older_than_hours=6)
+        # Nothing new to digest: still cluster leftovers, then refresh the brief if the last one is stale (digest chains it otherwise).
+        if not digest_id:
+            from .cluster import create_cluster
+            create_cluster(source='scan', brief_if_older=6)
 
 def recover():
     with Session.begin() as s:
@@ -249,6 +249,9 @@ async def worker():
             elif kind == 'digest':
                 from .digest import execute_digest
                 await execute_digest(task_id)
+            elif kind == 'cluster':
+                from .cluster import execute_cluster
+                await execute_cluster(task_id)
             elif kind == 'brief':
                 from .brief import execute_brief
                 await execute_brief(task_id)

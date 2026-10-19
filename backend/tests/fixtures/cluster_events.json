@@ -1,0 +1,455 @@
+[
+ {
+  "key": "e0",
+  "title": "Anthropic Commits Shares to Public Benefit Fund",
+  "first_seen_at": "2026-10-19T01:32:38.776044+00:00",
+  "insight": {
+   "title_zh": "Anthropic 承诺向公益基金投入股份",
+   "what": "仅凭标题：关于 Anthropic 承诺将股份投入公益基金的新闻报道。",
+   "basis": "title_only",
+   "category": "行业动态",
+   "relevance": 75,
+   "entities": [
+    "Anthropic"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "x",
+    "byline": "X 探索 · News",
+    "tier": "HOT",
+    "published_at": null,
+    "external_id": "story:2111890239291609599",
+    "url": "https://x.com/i/trending/2111890239291609599"
+   }
+  ]
+ },
+ {
+  "key": "e1",
+  "title": "Investing in the Public Benefit",
+  "first_seen_at": "2026-10-18T20:30:01.462502+00:00",
+  "insight": {
+   "title_zh": "Anthropic设立公共利益基金并承诺投入股份",
+   "what": "Anthropic宣布承诺将5%的公司股份投入新设立的Anthropic公共利益基金，并在公司估值每增长50%时由董事会决定追加投入2%。",
+   "basis": "summary",
+   "category": "行业动态",
+   "relevance": 80,
+   "entities": [
+    "Anthropic"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "reddit",
+    "byline": "r/singularity · u/ResultBackground2450",
+    "tier": "T2",
+    "published_at": "2026-10-18T18:14:32+00:00",
+    "external_id": "t3_1x9a50t",
+    "url": "https://www.anthropic.com/news/public-benefit-fund"
+   },
+   {
+    "platform": "hackernews",
+    "byline": "anthropic.com",
+    "tier": "T2",
+    "published_at": null,
+    "external_id": "50143755",
+    "url": "https://www.anthropic.com/news/public-benefit-fund"
+   }
+  ]
+ },
+ {
+  "key": "e2",
+  "title": "Developing Gemini 4 Argon responsibly and safely",
+  "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+  "insight": {
+   "title_zh": "负责任且安全地开发 Gemini 4 Argon",
+   "what": "Google DeepMind 介绍其在开发前沿模型 Gemini 4 Argon 时的安全机制及其网络防御能力。",
+   "basis": "summary",
+   "category": "AI 模型",
+   "relevance": 90,
+   "entities": [
+    "Google DeepMind",
+    "Gemini 4 Argon"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "rss",
+    "byline": "Google DeepMind News",
+    "tier": "T1",
+    "published_at": "2026-10-13T19:43:07+00:00",
+    "external_id": "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
+    "url": "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/"
+   }
+  ]
+ },
+ {
+  "key": "e3",
+  "title": "Gemini 4 Argon for Robotics",
+  "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+  "insight": {
+   "title_zh": "用于机器人领域的 Gemini 4 Argon",
+   "what": "Google DeepMind 介绍 Gemini 4 Argon 在物理理解、代码生成及具身推理基准上的能力。",
+   "basis": "summary",
+   "category": "AI 模型",
+   "relevance": 92,
+   "entities": [
+    "Google DeepMind",
+    "Gemini 4 Argon",
+    "ERQA"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "rss",
+    "byline": "Google DeepMind News",
+    "tier": "T1",
+    "published_at": "2026-10-13T16:01:58+00:00",
+    "external_id": "https://deepmind.google/blog/gemini-4-argon-for-robotics/",
+    "url": "https://deepmind.google/blog/gemini-4-argon-for-robotics/"
+   }
+  ]
+ },
+ {
+  "key": "e4",
+  "title": "Gemini 4 Argon: Built to solve your hardest problems",
+  "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+  "insight": {
+   "title_zh": "Gemini 4 Argon：专为解决最棘手问题而打造",
+   "what": "Google DeepMind 宣布向开发者、企业及用户开放最新前沿模型 Gemini 4 Argon。",
+   "basis": "summary",
+   "category": "AI 模型",
+   "relevance": 95,
+   "entities": [
+    "Google DeepMind",
+    "Gemini 4 Argon"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "rss",
+    "byline": "Google DeepMind News",
+    "tier": "T1",
+    "published_at": "2026-10-13T16:01:52+00:00",
+    "external_id": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+    "url": "https://deepmind.google/blog/introducing-gemini-4-argon/"
+   }
+  ]
+ },
+ {
+  "key": "e5",
+  "title": "Gemini 4 Argon: Built to solve your hardest problems",
+  "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+  "insight": {
+   "title_zh": "Gemini 4 Argon 面向多方用户开放",
+   "what": "介绍前沿模型 Gemini 4 Argon 正式向开发者、企业、科学家和普通用户开放访问。",
+   "basis": "summary",
+   "category": "AI 模型",
+   "relevance": 88,
+   "entities": [
+    "Gemini 4 Argon"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "rss",
+    "byline": "AI",
+    "tier": "T1",
+    "published_at": "2026-10-13T16:00:00+00:00",
+    "external_id": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-argon/",
+    "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-argon/"
+   }
+  ]
+ },
+ {
+  "key": "e6",
+  "title": "Gemini 4 Argon taught a robot to play cornhole just by watching a video.",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "Gemini 4 Argon 凭视频教会 Apollo 机器人投沙包",
+   "what": "Gemini 4 Argon 仅通过观看视频完成物理映射与代码仿真，教会 Apollo 人形机器人连续命中目标。",
+   "basis": "summary",
+   "category": "AI 模型",
+   "relevance": 95,
+   "entities": [
+    "Gemini 4 Argon",
+    "Google DeepMind",
+    "Apptronik",
+    "Apollo"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@googledeepmind",
+    "tier": "T1",
+    "published_at": "2026-10-14T15:57:39+00:00",
+    "external_id": "Deev_H_xAcW",
+    "url": "https://www.instagram.com/reel/Deev_H_xAcW/"
+   }
+  ]
+ },
+ {
+  "key": "e7",
+  "title": "I’ve been using Gemini 4 Argon to help design my den.",
+  "first_seen_at": "2026-10-19T01:30:21.714944+00:00",
+  "insight": {
+   "title_zh": "博主使用 Gemini 协助房间室内设计",
+   "what": "数码博主与谷歌合作，分享利用 Gemini 探索布局、配色与挑选家具进行房间设计的实际体验。",
+   "basis": "summary",
+   "category": "AI 应用与产品",
+   "relevance": 80,
+   "entities": [
+    "Gemini",
+    "Google"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@justin.tse",
+    "tier": "T2",
+    "published_at": "2026-10-16T20:38:03+00:00",
+    "external_id": "DekYIMyy8-F",
+    "url": "https://www.instagram.com/reel/DekYIMyy8-F/"
+   }
+  ]
+ },
+ {
+  "key": "e8",
+  "title": "Jensen joined the RTX Spark launch party in Berlin! 🔥",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "黄仁勋现身柏林 RTX Spark 发布派对",
+   "what": "NVIDIA CEO 黄仁勋在柏林出席 RTX Spark 发布派对并为获奖者颁发签名系统。",
+   "basis": "summary",
+   "category": "科技其他",
+   "relevance": 65,
+   "entities": [
+    "NVIDIA",
+    "RTX Spark",
+    "Jensen Huang"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@nvidiartxspark",
+    "tier": "T1",
+    "published_at": "2026-10-16T21:54:56+00:00",
+    "external_id": "Deki9_Ol3BG",
+    "url": "https://www.instagram.com/p/Deki9_Ol3BG/"
+   }
+  ]
+ },
+ {
+  "key": "e9",
+  "title": "AI has a lot to learn from the Nordics.",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "黄仁勋在斯德哥尔摩与北欧 AI 开发者交流",
+   "what": "NVIDIA CEO 黄仁勋在斯德哥尔摩庆祝北欧开发者结合英伟达技术解决制造、医药等领域的挑战。",
+   "basis": "summary",
+   "category": "行业动态",
+   "relevance": 65,
+   "entities": [
+    "NVIDIA",
+    "Jensen Huang"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@nvidia",
+    "tier": "T1",
+    "published_at": "2026-10-15T20:29:37+00:00",
+    "external_id": "Deh0YzoB-dY",
+    "url": "https://www.instagram.com/p/Deh0YzoB-dY/"
+   }
+  ]
+ },
+ {
+  "key": "e10",
+  "title": "Cheers to the UK’s AI builders. 🇬🇧",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "黄仁勋宣布 NVIDIA 投资 5 家英国科技初创公司",
+   "what": "黄仁勋在伦敦宣布投资 Boltz、Foresight、Hiverge、Prima Mente 和 Riverlane 五家英国硬科技团队。",
+   "basis": "summary",
+   "category": "行业动态",
+   "relevance": 78,
+   "entities": [
+    "NVIDIA",
+    "Jensen Huang",
+    "Boltz",
+    "Foresight",
+    "Hiverge",
+    "Riverlane"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@nvidia",
+    "tier": "T1",
+    "published_at": "2026-10-14T21:35:19+00:00",
+    "external_id": "DefXKArAYeA",
+    "url": "https://www.instagram.com/p/DefXKArAYeA/"
+   }
+  ]
+ },
+ {
+  "key": "e11",
+  "title": "Our CEO Jensen Huang wrapped up his Paris visit at the Élysée Palace with President @emmanuelmacron, discussing NVIDIA’s…",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "黄仁勋与法国总统马克龙会见讨论 AI 生态与开源",
+   "what": "黄仁勋在爱丽舍宫与法国总统马克龙会面，就 NVIDIA 在法国的 AI 生态投资、开源与安全展开讨论。",
+   "basis": "summary",
+   "category": "行业动态",
+   "relevance": 70,
+   "entities": [
+    "NVIDIA",
+    "Jensen Huang",
+    "Emmanuel Macron"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@nvidia",
+    "tier": "T1",
+    "published_at": "2026-10-13T19:43:01+00:00",
+    "external_id": "DeclflOjWv0",
+    "url": "https://www.instagram.com/p/DeclflOjWv0/"
+   }
+  ]
+ },
+ {
+  "key": "e12",
+  "title": "An evening in Paris with Jensen and the founders, researchers, and partners shaping AI across France. 🇫🇷",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "黄仁勋在巴黎与法国 AI 创始人和研究人员会面",
+   "what": "仅凭标题：黄仁勋在巴黎与推动法国 AI 发展的创始人、研究人员和合作伙伴共度晚会。",
+   "basis": "title_only",
+   "category": "行业动态",
+   "relevance": 25,
+   "entities": [
+    "NVIDIA",
+    "Jensen Huang"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@nvidia",
+    "tier": "T1",
+    "published_at": "2026-10-13T17:04:51+00:00",
+    "external_id": "DecTaMqkUx5",
+    "url": "https://www.instagram.com/p/DecTaMqkUx5/"
+   }
+  ]
+ },
+ {
+  "key": "e13",
+  "title": "anthropics / claude-code",
+  "first_seen_at": "2026-10-18T06:35:14.997196+00:00",
+  "insight": {
+   "title_zh": "Anthropic 开源 claude-code",
+   "what": "仅凭标题：这是 Anthropic 在 GitHub 开源的 claude-code 代码辅助工具仓库。",
+   "basis": "title_only",
+   "category": "开发工具",
+   "relevance": 95,
+   "entities": null
+  },
+  "signals": [
+   {
+    "platform": "github",
+    "byline": null,
+    "tier": "T1_5",
+    "published_at": null,
+    "external_id": "anthropics/claude-code",
+    "url": "https://github.com/anthropics/claude-code"
+   }
+  ]
+ },
+ {
+  "key": "e14",
+  "title": "anthropics / claude-plugins-official",
+  "first_seen_at": "2026-10-18T06:35:14.997196+00:00",
+  "insight": {
+   "title_zh": "Anthropic 开源 claude-plugins-official",
+   "what": "仅凭标题：这是 Anthropic 在 GitHub 开源的 claude-plugins-official 仓库。",
+   "basis": "title_only",
+   "category": "开发工具",
+   "relevance": 95,
+   "entities": null
+  },
+  "signals": [
+   {
+    "platform": "github",
+    "byline": "Python",
+    "tier": "T1_5",
+    "published_at": null,
+    "external_id": "anthropics/claude-plugins-official",
+    "url": "https://github.com/anthropics/claude-plugins-official"
+   }
+  ]
+ },
+ {
+  "key": "e15",
+  "title": "Safe driving is getting smarter. ⚡️",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "沃尔沃与 NVIDIA 推进自动驾驶深度合作",
+   "what": "沃尔沃汽车与 NVIDIA 宣布深化合作，依托 AI 与算力打造能应对复杂环境的门到门自动驾驶系统。",
+   "basis": "summary",
+   "category": "科技其他",
+   "relevance": 72,
+   "entities": [
+    "NVIDIA",
+    "Volvo Cars",
+    "Jensen Huang",
+    "Håkan Samuelsson"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@volvocars",
+    "tier": "T1",
+    "published_at": "2026-10-16T16:03:03+00:00",
+    "external_id": "Dej6ejboP9M",
+    "url": "https://www.instagram.com/reel/Dej6ejboP9M/"
+   }
+  ]
+ },
+ {
+  "key": "e16",
+  "title": "Volvo Cars 🤝🏻 NVIDIA will unlock new levels of safety in automated driving.",
+  "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+  "insight": {
+   "title_zh": "沃尔沃新车将搭载 NVIDIA Hyperion 平台实现全场景自动驾驶",
+   "what": "沃尔沃下一代车型将采用 NVIDIA Hyperion 平台，实现涵盖高速公路、城市街道及泊车的门到门自动驾驶。",
+   "basis": "summary",
+   "category": "科技其他",
+   "relevance": 75,
+   "entities": [
+    "NVIDIA",
+    "Volvo Cars",
+    "NVIDIA Hyperion"
+   ]
+  },
+  "signals": [
+   {
+    "platform": "instagram",
+    "byline": "@volvocars",
+    "tier": "T1",
+    "published_at": "2026-10-15T18:34:35+00:00",
+    "external_id": "DehnRIqCIuf",
+    "url": "https://www.instagram.com/p/DehnRIqCIuf/"
+   }
+  ]
+ }
+]

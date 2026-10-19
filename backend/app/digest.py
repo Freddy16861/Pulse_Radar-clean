@@ -165,6 +165,7 @@ async def execute_digest(task_id):
         task.finished_at = now()
         emit(s, task_id, 'task_' + task.status, {'processed': processed, 'failed_batches': failed, 'summary': f'已加工 {processed} 条'})
         status = task.status
-    if status in ('succeeded', 'partial') and processed and CONFIG['pi'].get('automatic_brief', False):
-        from .brief import create_brief
-        create_brief(source='digest')
+    if status in ('succeeded', 'partial') and processed:
+        # Chain: digest → cluster → brief (cluster queues the brief itself, or right away when nothing is pending).
+        from .cluster import create_cluster
+        create_cluster(source='digest')

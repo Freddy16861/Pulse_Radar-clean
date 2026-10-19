@@ -23,7 +23,13 @@ pi:
   automatic_digest: true
   digest_batch_size: 20
   digest_max_batches: 10
-  # After AI digest, merge related items into topics and write the daily brief.
+  # After AI digest, cluster reports of the same happening into persistent stories (Pi judges candidates found by text overlap).
+  automatic_cluster: true
+  cluster_batch_size: 6
+  # Events judged per run; the first run after upgrading is the bounded backfill of the last 14 days.
+  cluster_max_events: 200
+  cluster_recall_days: 14
+  # After clustering, merge related items into topics and write the daily brief.
   automatic_brief: true
   brief_window_hours: 48
   brief_max_candidates: 120

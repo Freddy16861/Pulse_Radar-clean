@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, text, update
 from .db import initialize, Session, engine
-from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, Feedback, Report, Profile, Idea, Brief, now
+from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, Feedback, Report, Profile, Idea, Brief, EventCluster, EventRelation, now
 from .settings import ROOT, DATA, CONFIG
 from .tasks import worker, create_scan, emit, TERMINAL
 from .sources import canonical_url
@@ -210,7 +210,7 @@ def event_data(s, event):
     return data
 
 @app.get('/api/events')
-def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), held: bool = False):
+def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), held: bool = False, fold: bool = True):
     with Session() as s:
         query = select(Event)
         # 旧文不刷屏: undated or old article entries are stored but only shown on request (held=true).
@@ -230,6 +230,29 @@ def events(q: str = '', platform: str = '', feedback: str = '', category: str = 
             query = query.where(Event.id.in_(select(Feedback.event_id).where(Feedback.action == feedback)))
         else:
             query = query.where(~Event.id.in_(select(Feedback.event_id).where(Feedback.action == 'ignored')))
+        if fold:
+            # One card per story: the reports of one happening on several platforms fold into its representative.
+            from .cluster import story_of
+            if sort=='priority':
+                rows=s.scalars(query.order_by(Event.first_seen_at.desc()).limit(2000)).all()
+                ranked=sorted((event_data(s,event) for event in rows),key=lambda e:(e['score_json']['priority'],e['first_seen_at']),reverse=True)
+                by_id={e['id']:e for e in ranked}
+                order=[e['id'] for e in ranked]
+            else:
+                order=list(s.scalars(query.with_only_columns(Event.id).order_by(Event.first_seen_at.desc(), Event.id).limit(2000)))
+                by_id={}
+            stories=story_of(s,order)
+            groups={}
+            for event_id in order:
+                groups.setdefault(stories[event_id],[]).append(event_id)
+            page=list(groups.items())[offset:offset+limit]
+            items=[]
+            for story_id, ids in page:
+                lead=ids[0] if sort=='priority' else representative(s, ids)
+                data=by_id.get(lead) or event_data(s, s.get(Event, lead))
+                data['cluster']=cluster_brief(s, story_id, lead)
+                items.append(data)
+            return {'items':items, 'total':len(groups), 'limit':limit, 'offset':offset}
         total = s.scalar(select(func.count()).select_from(query.subquery()))
         if sort=='priority':
             # Single-user bounded collection: rank current candidates, not just the current page.
@@ -241,6 +264,43 @@ def events(q: str = '', platform: str = '', feedback: str = '', category: str = 
             items=[event_data(s,event) for event in rows]
         return {'items':items, 'total':total, 'limit':limit, 'offset':offset}
 
+def representative(s, ids):
+    """The card that speaks for a story in the latest view: the most first-hand source, then the most platforms, then the newest."""
+    from .tiers import TIERS
+    if len(ids) == 1:
+        return ids[0]
+    tiers, platforms = {}, {}
+    for event_id, tier, platform in s.execute(select(EventSignal.event_id, Signal.tier, Signal.platform).join(Signal, Signal.id == EventSignal.signal_id).where(EventSignal.event_id.in_(ids))):
+        tiers[event_id] = min(tiers.get(event_id, len(TIERS)), TIERS.index(tier) if tier in TIERS else len(TIERS))
+        platforms.setdefault(event_id, set()).add(platform)
+    return min(ids, key=lambda i: (tiers.get(i, len(TIERS)), -len(platforms.get(i, ())), ids.index(i)))
+
+def member_cards(s, ids):
+    """Light rows for the other reports of a story: enough to show the platform, source tier and link."""
+    from .tiers import best_tier
+    if not ids:
+        return []
+    signals = {}
+    for event_id, platform, tier, byline in s.execute(select(EventSignal.event_id, Signal.platform, Signal.tier, Signal.byline).join(Signal, Signal.id == EventSignal.signal_id).where(EventSignal.event_id.in_(ids))):
+        signals.setdefault(event_id, []).append((platform, tier, byline))
+    rows = {c.event_id: c for c in s.scalars(select(EventCluster).where(EventCluster.event_id.in_(ids)))}
+    cards = []
+    for event in sorted(s.scalars(select(Event).where(Event.id.in_(ids))), key=lambda e: e.first_seen_at):
+        row = rows.get(event.id)
+        found = signals.get(event.id, [])
+        cards.append({'id': event.id, 'title': (event.insight_json or {}).get('title_zh') or event.title, 'original_title': event.title,
+                      'canonical_url': event.canonical_url, 'first_seen_at': event.first_seen_at, 'platforms': sorted({p for p, _, _ in found}),
+                      'bylines': sorted({b for _, _, b in found if b}), 'tier': best_tier([t for _, t, _ in found]),
+                      'role': row.role if row else None, 'relation': row.relation if row else None, 'confidence': row.confidence if row else None,
+                      'method': row.method if row else None, 'locked': bool(row and row.locked)})
+    return cards
+
+def cluster_brief(s, story_id, lead_id):
+    from .cluster import story_members
+    ignored = set(s.scalars(select(Feedback.event_id).where(Feedback.action == 'ignored')))
+    others = [i for i in story_members(s, [story_id]).get(story_id, []) if i != lead_id and i not in ignored]
+    return {'story_id': story_id, 'size': len(others) + 1, 'members': member_cards(s, others)}
+
 @app.get('/api/events/{event_id}')
 def event_detail(event_id: str):
     with Session() as s:
@@ -250,11 +310,49 @@ def event_detail(event_id: str):
         data = event_data(s, event)
         data['reports'] = [asdict(r) for r in s.scalars(select(Report).where(Report.event_id == event_id).order_by(Report.created_at.desc()))]
         data['ideas'] = [asdict(i) for i in s.scalars(select(Idea).where(Idea.event_id == event_id).order_by(Idea.created_at.desc()))]
+        row = s.get(EventCluster, event_id)
+        story_id = row.story_id if row and row.status == 'done' else event_id
+        data['cluster'] = {**cluster_brief(s, story_id, event_id), 'status': row.status if row else None, 'role': row.role if row else None,
+                           'method': row.method if row else None, 'locked': bool(row and row.locked), 'relation': row.relation if row else None,
+                           'confidence': row.confidence if row else None, 'matched_event_id': row.matched_event_id if row else None}
+        titles = {e.id: (e.insight_json or {}).get('title_zh') or e.title for e in s.scalars(select(Event).join(EventRelation, EventRelation.candidate_event_id == Event.id).where(EventRelation.event_id == event_id))}
+        data['relations'] = [{**asdict(r), 'candidate_title': titles.get(r.candidate_event_id)} for r in s.scalars(select(EventRelation).where(EventRelation.event_id == event_id).order_by(EventRelation.created_at.desc()))]
         from .creative import markdown
         for idea_data in data['ideas']:
             idea = s.get(Idea,idea_data['id'])
             idea_data['markdown'] = markdown(idea,s.get(Report,idea.source_research_id))
         return data
+
+class ClusterInput(BaseModel):
+    action: str = Field(pattern='^(detach|join)$')
+    target_event_id: str | None = Field(default=None, max_length=64)
+
+@app.post('/api/events/{event_id}/cluster')
+def cluster_edit(event_id: str, data: ClusterInput):
+    """Correct a clustering by hand: detach the event into its own story, or join another event's story. Locked from then on."""
+    from .cluster import manual_detach, manual_join
+    with Session.begin() as s:
+        if not s.get(Event, event_id):
+            raise HTTPException(404, 'event_not_found')
+        if data.action == 'detach':
+            row = manual_detach(s, event_id)
+        else:
+            if not data.target_event_id or data.target_event_id == event_id or not s.get(Event, data.target_event_id):
+                raise HTTPException(400, 'invalid_target_event')
+            row = manual_join(s, event_id, data.target_event_id)
+        return {'event_id': event_id, 'story_id': row.story_id, 'role': row.role, 'locked': row.locked}
+
+class ClusterRun(BaseModel):
+    limit: int | None = Field(default=None, ge=1, le=1000)
+
+@app.post('/api/clusters', status_code=202)
+def cluster_now(data: ClusterRun = ClusterRun()):
+    """Cluster pending events of the last 14 days now (also the bounded backfill after upgrading)."""
+    from .cluster import create_cluster
+    task_id, created = create_cluster('backfill', limit=data.limit)
+    if not task_id:
+        raise HTTPException(409, 'nothing_to_cluster')
+    return {'task_id': task_id, 'created': created, 'events_url': f'/api/tasks/{task_id}/stream'}
 
 class FeedbackInput(BaseModel):
     action: str = Field(pattern='^(saved|ignored|later|produced|reset)$')

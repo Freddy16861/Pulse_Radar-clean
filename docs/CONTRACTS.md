@@ -51,9 +51,23 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 `events.insight_json` 为 AI 加工结果：title_zh、what、why、category（固定 8 类）、relevance（0–100）、tags，加上 basis（summary / title_only，由宿主按是否有简介判定）、input_hash、model、processed_at。加工任务 `digest` 每批独立调用 Pi（禁用工具），输出经 Pydantic 校验；未知或重复的 event_id 丢弃，缺失条目留待下次；单批失败不影响其他批次（任务为 partial）。标题和简介不变时不重复加工。AI 加工结果只用于导读与排序，不是事实核实。
 
+## 事件聚簇
+
+`cluster.py`，迁移 008（关系定义、判断方法、14 天召回、文字召回与置信度门槛借鉴 AIHOT，见 NOTICE）。事件（一个规范 URL）之上再分"故事"：`stories` 一行一个故事；`event_clusters` 每个事件一行：story_id、occurrence_id（同一次发生的报道共用，后续进展另起）、role（root / occurrence / development / roundup）、relation、confidence、matched_event_id、method（pi / lexical / root / unjudged / manual）、attempts、locked；`event_relations` 保存模型对每个候选给出的关系（relation、confidence、note、similarity、model、prompt_version、task_id），作为审计记录。
+
+链路：scan → digest → cluster → brief。AI 加工有新结果后排队 `cluster`（优先级 42，在加工之后、简报之前）；没有待归组的事件时直接排简报（扫描无新内容时仍按"最新简报超过 6 小时"判断）。worker 单实例、Pi 单并发，与其他任务同一队列。
+
+待归组：已加工、首次发现在 `cluster_recall_days`（14）天内、分类不是"大众热点"、还没有 done 记录的事件，按首次发现先后处理，每次最多 `cluster_max_events`（200）条——升级后第一次运行就是有上限的回填，`POST /api/clusters`（可带 limit）可手动触发。召回：AI 中文标题、原标题、有简介时的一句话说明和实体名，切成中文二字组、英文词与数字、实体，按本次文档集 IDF 加权算余弦；同一次发生只取最像的一条，≥0.14 的前 5 个作候选（实测 221 条中约 40 条有候选）。没有候选的直接成为新故事；与候选几乎相同（≥0.9）的直接并入（method=lexical），不调模型。其余每 `cluster_batch_size`（6）条一批调用一次 Pi（禁用工具），对每个候选判 SAME_OCCURRENCE / SAME_STORY / UNRELATED / ROUNDUP，Pydantic 校验，每条新报道必须恰好覆盖每个候选，缺答的那条记一次失败、不当作"无关"。并入规则：SAME_OCCURRENCE 且把握 ≥0.8 并入该候选的同一次发生；否则 SAME_STORY 且 ≥0.75 并入该故事、另起一次发生；判为 ROUNDUP 的自成故事，且不再作为别人的候选；其余自成故事。不做 AIHOT 的第二个模型复核（会让 Pi 调用翻倍），也不做故事间合并。
+
+可靠性：单批失败只影响本批，记 attempts 后继续下一批；连续 2 批失败（限流、超时）结束本次运行，剩余下次再判；同一事件失败 3 次后自成故事（method=unjudged），不再无限等待。已归组的事件不再自动重判；人工改过的（locked）任何任务都不覆盖。写入时以候选的当前归属为准（运行中被人工挪动也不会写错）。
+
+人工更正：`POST /api/events/{id}/cluster` `{"action": "detach"}` 拆成独立故事，`{"action": "join", "target_event_id": "…"}` 并入目标事件的同一次发生；两者都设 locked。
+
+"全部线索"默认按故事折叠（`fold=false` 可关闭）：每个故事一张卡片，`total` 为故事数；最新排序时代表卡片取等级最一手、平台最多、最新的那条，相关度排序时取排序最前的那条；`cluster` 字段给出 story_id、size 和其余报道（平台、署名、等级、关系、把握、是否人工）。详情页另给 `relations`。今日简报候选里同一故事的条目带相同的 `story` 短标记，提示词要求放进同一话题。
+
 ## 今日简报
 
-`brief` 任务在 AI 加工成功后自动排队（扫描后无新内容时，若最新简报超过 6 小时也会刷新），也可手动触发。候选为 `brief_window_hours` 内已加工、未忽略的事件，按排序取前 `brief_max_candidates` 条，一次调用 Pi（禁用工具）合并话题并撰写。输出经 Pydantic 校验：未知 id 丢弃，每个事件只归入第一个包含它的话题，空话题丢弃，最多 `brief_max_topics` 个。每次生成写入新的 `briefs` 快照（headline、topics、candidate_ids、platforms），失败不影响上一份简报。话题只综合已有说明与互动数据，不是事实核实；lead_event_id 为话题内相关度最高的事件，用于深度研究入口。
+`brief` 任务在事件聚簇之后自动排队（扫描后无新内容时，若最新简报超过 6 小时也会刷新），也可手动触发。候选为 `brief_window_hours` 内已加工、未忽略的事件，按排序取前 `brief_max_candidates` 条，一次调用 Pi（禁用工具）合并话题并撰写。输出经 Pydantic 校验：未知 id 丢弃，每个事件只归入第一个包含它的话题，空话题丢弃，最多 `brief_max_topics` 个。每次生成写入新的 `briefs` 快照（headline、topics、candidate_ids、platforms），失败不影响上一份简报。话题只综合已有说明与互动数据，不是事实核实；lead_event_id 为话题内相关度最高的事件，用于深度研究入口。
 
 ## 趋势洞察
 

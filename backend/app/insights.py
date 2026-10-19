@@ -1,4 +1,4 @@
-"""Trend insights for the dashboard: what is heating up, growing fastest, resonating across
+"""Trend insights for the dashboard: event heat (heat.py), what is heating up, growing fastest, resonating across
 platforms, lasting for days, and where the creator's own topics stand.
 
 Everything is computed from stored snapshots and digests; nothing here calls a model.
@@ -41,6 +41,7 @@ def build(s, days=7):
     cutoff = (now - timedelta(days=days)).isoformat()
     local_day = lambda stamp: -int((now - datetime.fromisoformat(stamp)).total_seconds() // 86400)
 
+    ignored_ids = set(s.scalars(select(Feedback.event_id).where(Feedback.action == 'ignored')))
     rows = s.execute(select(EventSignal.event_id, Signal.id, Signal.platform, Snapshot.observed_at, Snapshot.metrics_json, Signal.byline)
                      .join(Signal, Signal.id == EventSignal.signal_id).join(Snapshot, Snapshot.signal_id == Signal.id)
                      .where(Snapshot.observed_at >= cutoff).order_by(Snapshot.observed_at)).all()
@@ -61,7 +62,7 @@ def build(s, days=7):
     mentions, spellings, platforms_today = defaultdict(lambda: defaultdict(set)), defaultdict(Counter), defaultdict(set)
     for event_id, ds in event_days.items():
         event = events.get(event_id)
-        for name in (event.insight_json or {}).get('entities', []) if event else []:
+        for name in ((event.insight_json or {}).get('entities') or []) if event else []:
             key = entity_key(name)
             # A publisher naming itself (OpenAI's blog mentioning OpenAI) is not a trend.
             if not key or key in GENERIC or any(key in publisher for publisher in publishers[event_id]):
@@ -112,6 +113,23 @@ def build(s, days=7):
         momentum.append(brief_item(c['event'], platform=c['platform'], unit=c['unit'], value=c['value'], delta=c['delta'], hours=c['hours'],
                                    rate=round(c['rate'], 1), vs_typical=round(c['rate'] / (medians[c['platform']] or 1), 1)))
 
+    # 2b. Event heat (heat.py): stories by independent sources in the last 48 hours, with rising/new badges.
+    from . import heat
+    from .heat import compute as compute_heat
+    heats = compute_heat(s, now)
+    hot_events = {e.id: e for e in s.scalars(select(Event).where(Event.id.in_({i for h in heats.values() for i in h['events']})))} if heats else {}
+    hot = []
+    for story, h in sorted(heats.items(), key=lambda kv: kv[1]['heat'], reverse=True):
+        members = [hot_events[i] for i in h['events'] if i in hot_events and i not in ignored_ids]
+        # As in AIHOT's hot list, a story needs two independent sources; one board alone is not a trend.
+        if not members or h['sources'] < heat.MIN_SOURCES:
+            continue
+        lead = max(members, key=relevance_of)
+        hot.append(brief_item(lead, heat=h['heat'], heat_prev=h['heat_prev'], trend=h['trend'], trend_pct=h['trend_pct'], sources=h['sources'],
+                              platforms=h['platforms'], reports=len(members)))
+        if len(hot) >= 10:
+            break
+
     # 3. Resonance: brief topics and named entities seen on two or more platforms.
     resonance_topics = []
     latest_brief = s.scalar(select(Brief).order_by(Brief.created_at.desc()).limit(1))
@@ -153,9 +171,9 @@ def build(s, days=7):
     return {'days': days, 'timezone': CONFIG['app']['timezone'], 'ref_day': ref_day,
             'history_days': len(data_days), 'data_days': data_days,
             'entities_ready': any((e.insight_json or {}).get('entities') for e in events.values()),
-            'rising': rising, 'momentum': momentum, 'resonance': {'topics': resonance_topics, 'entities': resonance_entities},
+            'rising': rising, 'momentum': momentum, 'hot': hot, 'resonance': {'topics': resonance_topics, 'entities': resonance_entities},
             'long_running': long_running, 'pipeline': pipeline, 'status': status}
 
 def events_with_entity(s, key):
     return [e.id for e in s.scalars(select(Event).where(Event.insight_json.is_not(None)))
-            if any(entity_key(name) == key for name in (e.insight_json or {}).get('entities', []))]
+            if any(entity_key(name) == key for name in (e.insight_json or {}).get('entities') or [])]

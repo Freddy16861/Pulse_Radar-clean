@@ -202,7 +202,8 @@ def event_data(s, event):
         if snapshot:
             ranks.append(snapshot.rank)
             row['rank'], row['metrics'] = snapshot.rank, snapshot.metrics_json
-    data['score_json']=score(event,data['platforms'],ranks,[signal.tier for signal in signals])
+    from .heat import for_event
+    data['score_json']=score(event,data['platforms'],ranks,[signal.tier for signal in signals],for_event(s,event.id))
     from .freshness import hot_sources, held_back_reason
     hot = set(s.scalars(select(Snapshot.signal_id).where(Snapshot.signal_id.in_([x.id for x in signals]), Snapshot.source_id.in_(hot_sources()))))
     data['held_back'] = held_back_reason(signals, hot)
@@ -210,7 +211,7 @@ def event_data(s, event):
     return data
 
 @app.get('/api/events')
-def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), held: bool = False, fold: bool = True):
+def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority|heat)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), held: bool = False, fold: bool = True):
     with Session() as s:
         query = select(Event)
         # 旧文不刷屏: undated or old article entries are stored but only shown on request (held=true).
@@ -233,9 +234,9 @@ def events(q: str = '', platform: str = '', feedback: str = '', category: str = 
         if fold:
             # One card per story: the reports of one happening on several platforms fold into its representative.
             from .cluster import story_of
-            if sort=='priority':
+            if sort in ('priority','heat'):
                 rows=s.scalars(query.order_by(Event.first_seen_at.desc()).limit(2000)).all()
-                ranked=sorted((event_data(s,event) for event in rows),key=lambda e:(e['score_json']['priority'],e['first_seen_at']),reverse=True)
+                ranked=sorted((event_data(s,event) for event in rows),key=lambda e:(e['score_json'][sort],e['score_json']['priority'],e['first_seen_at']),reverse=True)
                 by_id={e['id']:e for e in ranked}
                 order=[e['id'] for e in ranked]
             else:
@@ -248,16 +249,16 @@ def events(q: str = '', platform: str = '', feedback: str = '', category: str = 
             page=list(groups.items())[offset:offset+limit]
             items=[]
             for story_id, ids in page:
-                lead=ids[0] if sort=='priority' else representative(s, ids)
+                lead=ids[0] if sort in ('priority','heat') else representative(s, ids)
                 data=by_id.get(lead) or event_data(s, s.get(Event, lead))
                 data['cluster']=cluster_brief(s, story_id, lead)
                 items.append(data)
             return {'items':items, 'total':len(groups), 'limit':limit, 'offset':offset}
         total = s.scalar(select(func.count()).select_from(query.subquery()))
-        if sort=='priority':
+        if sort in ('priority','heat'):
             # Single-user bounded collection: rank current candidates, not just the current page.
             rows=s.scalars(query.order_by(Event.first_seen_at.desc()).limit(2000)).all()
-            ranked=sorted((event_data(s,event) for event in rows),key=lambda e:(e['score_json']['priority'],e['first_seen_at']),reverse=True)
+            ranked=sorted((event_data(s,event) for event in rows),key=lambda e:(e['score_json'][sort],e['score_json']['priority'],e['first_seen_at']),reverse=True)
             items=ranked[offset:offset+limit]
         else:
             rows = s.scalars(query.order_by(Event.first_seen_at.desc(), Event.id).offset(offset).limit(limit)).all()

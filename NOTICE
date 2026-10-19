@@ -7,6 +7,8 @@ PulseRadar adapts rules, prompt text and small algorithms from AIHOT
   (industry/prompts/group-definitions.md, group-method.md, group-batch.md), the 14-day recall
   window, the lexical recall fallback and the confidence bars (packages/backend/src/events/relate.ts,
   recall.ts, group.ts)
+- backend/app/heat.py: event heat over 48 hours, one count per independent source, 24-hour
+  half-life (packages/backend/src/events/hot.ts)
 
 PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
 Python implementations are PulseRadar's own.

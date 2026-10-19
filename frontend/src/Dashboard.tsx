@@ -5,10 +5,11 @@ type Item = { id: string; title: string; category: string | null }
 type Rising = { key: string; name: string; count: number; baseline: number | null; ratio: number | null; is_new: boolean; platforms: string[]; events: Item[]; daily: number[] }
 type Momentum = Item & { platform: string; unit: string; value: number; delta: number; hours: number; rate: number; vs_typical: number }
 type Lasting = Item & { days: number; platforms: string[]; first_seen_at: string }
+type Hot = Item & { heat: number; heat_prev: number; trend: string; trend_pct: number | null; sources: number; platforms: string[]; reports: number }
 type Stage = { key: string; label: string; count: number; events: Item[] }
 type Insights = {
   ref_day: number | null; history_days: number; data_days: number[]; entities_ready: boolean
-  rising: Rising[]; momentum: Momentum[]; long_running: Lasting[]; pipeline: Stage[]
+  rising: Rising[]; momentum: Momentum[]; long_running: Lasting[]; pipeline: Stage[]; hot: Hot[]
   resonance: { topics: { title: string; platforms: string[]; lead_event_id: string | null; event_count: number }[]; entities: { key: string; name: string; platforms: string[]; count: number }[] }
   status: { sources_enabled: number; sources_healthy: number; last_scan_at: string | null; last_brief_at: string | null; failed_tasks_24h: number; events_in_window: number; digested: number }
 }
@@ -59,6 +60,18 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
           </div>
           {data.data_days.length > 1 && <Spark values={r.daily}/>}
           <span className={`trend-badge ${r.is_new ? 'new' : r.ratio && r.ratio >= 1.5 ? 'up' : ''}`}>{r.is_new ? '新出现' : r.ratio ? `${r.ratio} 倍` : `${r.count} 条`}</span>
+        </div>)}
+      </section>
+
+      <section className="panel insight-block">
+        <h2><Flame size={18}/>事件热度</h2>
+        <p className="muted">至少两个独立来源报道的事件。热度 = 48 小时内的独立来源，每个来源只算一次、每 24 小时减半；和 6 小时前相比涨得快的标"上升"，6 小时内新出现的标"新"。</p>
+        {!data.hot?.length ? <p className="block-empty">最近 48 小时还没有被两个以上独立来源同时报道的事件。</p> : data.hot.map(h => <div className="trend-row" key={h.id}>
+          <div className="trend-main">
+            <button className="link-button strong" onClick={() => onOpen(h.id)}>{h.title}</button>
+            <span className="trend-meta">{h.sources} 个独立来源 · {h.platforms.map(name).join(' / ')}{h.reports > 1 ? ` · 合并 ${h.reports} 条报道` : ''}</span>
+          </div>
+          <span className={`trend-badge ${h.trend === 'new' ? 'new' : h.trend === 'rising' ? 'up' : ''}`} title={`热度 ${h.heat}，6 小时前 ${h.heat_prev}`}>{h.trend === 'new' ? '新' : h.trend === 'rising' ? `上升${h.trend_pct != null ? ' +' + h.trend_pct + '%' : ''}` : `热度 ${h.heat.toFixed(1)}`}</span>
         </div>)}
       </section>
 

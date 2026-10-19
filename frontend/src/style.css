@@ -182,6 +182,9 @@ footer { display: flex; justify-content: space-between; padding: 16px 40px; bord
 .cluster-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
 .cluster-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 8px; }
 .cluster-list li > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.heat-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 8px; font-size: 11px; color: #fff; background: #e4572e; }
+.heat-badge.new { background: #2a9d8f; }
+.heat-value { margin-right: 8px; color: var(--text-3); }
 .tag.held { margin-left: 6px; color: var(--text-3); border-style: dashed; }
 .filters select { font-size: var(--fs-sm); padding: 6px 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

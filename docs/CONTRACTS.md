@@ -65,6 +65,12 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 "全部线索"默认按故事折叠（`fold=false` 可关闭）：每个故事一张卡片，`total` 为故事数；最新排序时代表卡片取等级最一手、平台最多、最新的那条，相关度排序时取排序最前的那条；`cluster` 字段给出 story_id、size 和其余报道（平台、署名、等级、关系、把握、是否人工）。详情页另给 `relations`。今日简报候选里同一故事的条目带相同的 `story` 短标记，提示词要求放进同一话题。
 
+## 事件热度与排序
+
+`heat.py`（窗口、每来源一次与 24 小时半衰借鉴 AIHOT `events/hot.ts`），只读快照，不调模型。热度按故事算（未归组的事件自成一个故事）：取最近 48 小时内的观测，每个独立来源只算一次，贡献为 0.5^(距今小时/24)，用它在窗口内最后一次出现的时间。来源是榜单本身（`sources.id`）；按时间排列的订阅流（RSS、YouTube 频道、Instagram 账号）每个订阅源/账号各算一个来源，时间用帖子的发布时间（出现在订阅流里不代表有人关注）。同样算法回到 6 小时前（只用当时已有的观测）得到 heat_prev：故事最早的成员首次发现不到 6 小时、且 6 小时前没有观测的为 new；heat ≥ 1.5 × heat_prev 且至少多 0.75（约一个新来源）为 rising；其余为 steady / cooling。同一请求内只算一次（缓存在 Session.info）。
+
+参考优先级（`ranking.score`）= 50% × 相关度（含信源等级加分）+ 40% × 热度分（100 × (1 − e^(−热度/2))，一个新来源约 39、三个约 78）+ 10% × 榜位；热度取代原来的"首次发现距今小时"。`score_json` 增加 heat、heat_score、heat_trend、heat_trend_pct、heat_sources。`GET /api/events?sort=heat` 按热度排序。今日简报候选按同一优先级截取。趋势洞察 `hot`：至少 2 个独立来源的故事，按热度取前 10，附 trend、trend_pct、sources、platforms、合并的报道数。
+
 ## 今日简报
 
 `brief` 任务在事件聚簇之后自动排队（扫描后无新内容时，若最新简报超过 6 小时也会刷新），也可手动触发。候选为 `brief_window_hours` 内已加工、未忽略的事件，按排序取前 `brief_max_candidates` 条，一次调用 Pi（禁用工具）合并话题并撰写。输出经 Pydantic 校验：未知 id 丢弃，每个事件只归入第一个包含它的话题，空话题丢弃，最多 `brief_max_topics` 个。每次生成写入新的 `briefs` 快照（headline、topics、candidate_ids、platforms），失败不影响上一份简报。话题只综合已有说明与互动数据，不是事实核实；lead_event_id 为话题内相关度最高的事件，用于深度研究入口。

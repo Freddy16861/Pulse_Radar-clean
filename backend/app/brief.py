@@ -12,6 +12,7 @@ from sqlalchemy import select
 from .db import Session
 from .digest import CATEGORIES, digest_input
 from .freshness import event_listed
+from .heat import for_event
 from .models import Brief, Event, Feedback, Profile, Task, now
 from .pi_bridge import PiError, run, runtime_command
 from .ranking import score
@@ -45,7 +46,7 @@ def candidates(s):
     for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff, Event.insight_json.is_not(None), ~Event.id.in_(ignored), event_listed())):
         item = digest_input(s, event)
         platforms = sorted({source['platform'] for source in item['sources']})
-        priority = score(event, platforms, [source['rank'] for source in item['sources'] if source['rank']], [source['tier'] for source in item['sources']])['priority']
+        priority = score(event, platforms, [source['rank'] for source in item['sources'] if source['rank']], [source['tier'] for source in item['sources']], for_event(s, event.id))['priority']
         insight = event.insight_json
         rows.append((priority, {'event_id': event.id, 'title': insight['title_zh'], 'what': insight['what'], 'category': insight['category'],
                                 'relevance': insight['relevance'], 'sources': [{k: source[k] for k in ('platform', 'byline', 'tier', 'rank', 'metrics')} for source in item['sources']]}))

@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func, insert, update
 from .db import Session
 from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, now, uid
-from .sources import fetch, enrich, ENRICHED_PLATFORMS
+from .sources import fetch, enrich, date_items, ENRICHED_PLATFORMS, DATED_PLATFORMS
 from .settings import ROOT, CONFIG, DATA
 
 ACTIVE = ('queued', 'running', 'cancelling', 'retry_wait')
@@ -87,6 +87,8 @@ def ingest(session, source, run, batch):
         # Keep an earlier summary when this pass had none (enrichment is capped per scan).
         signal.summary = item.summary or signal.summary
         signal.byline = item.byline or signal.byline
+        # A date found on a later read fills an undated entry (旧文不刷屏); a known date is never replaced.
+        signal.published_at = signal.published_at or item.published_at
         session.add(Snapshot(source_id=source.id, signal_id=signal.id, fetch_run_id=run.id, observed_at=batch.fetched_at, rank=item.rank, metrics_json=item.metrics))
         event = session.scalar(select(Event).where(Event.canonical_url == signal.canonical_url))
         if not event:
@@ -129,6 +131,16 @@ async def execute_scan(task_id):
                     with Session.begin() as s:
                         emit(s, task_id, 'phase_changed', {'phase': f'补读 {source.name} 简介', 'source_id': source_id})
                     await enrich(source.platform, pending)
+            if not batch.error_code and source.platform in DATED_PLATFORMS:
+                # 旧文不刷屏: look up the publication time once per entry; known dates come from the DB.
+                with Session() as s:
+                    dated = dict(s.execute(select(Signal.external_id, Signal.published_at).where(Signal.platform == source.platform, Signal.published_at.is_not(None), Signal.external_id.in_([i.external_id for i in batch.items]))).all())
+                for item in batch.items:
+                    item.published_at = item.published_at or dated.get(item.external_id)
+                if any(not item.published_at for item in batch.items):
+                    with Session.begin() as s:
+                        emit(s, task_id, 'phase_changed', {'phase': f'读取 {source.name} 发布时间', 'source_id': source_id})
+                    await date_items(source.platform, batch.items)
             with Session.begin() as s:
                 run = s.get(FetchRun, run_id)
                 source = s.get(Source, source_id)

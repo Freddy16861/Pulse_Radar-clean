@@ -15,7 +15,7 @@ def seed(spec):
             first = (NOW - timedelta(hours=max(h for h, _ in points))).isoformat()
             event = Event(title=f'Item {i}', canonical_url=f'https://example.com/{i}', first_seen_at=first,
                           insight_json={'title_zh': f'条目{i}', 'what': 'x', 'category': 'AI 模型', 'relevance': 50 + i, 'entities': entities})
-            signal = Signal(platform=platform, external_id=f'{platform}-{i}', canonical_url=f'https://example.com/{i}', title=f'Item {i}')
+            signal = Signal(platform=platform, external_id=f'{platform}-{i}', canonical_url=f'https://example.com/{i}', title=f'Item {i}', published_at=datetime.now(timezone.utc).isoformat())
             s.add_all([event, signal]); s.flush()
             s.add(EventSignal(event_id=event.id, signal_id=signal.id))
             for hours, metrics in points:

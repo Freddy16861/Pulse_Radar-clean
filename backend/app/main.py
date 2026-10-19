@@ -193,13 +193,20 @@ def event_data(s, event):
             ranks.append(snapshot.rank)
             row['rank'], row['metrics'] = snapshot.rank, snapshot.metrics_json
     data['score_json']=score(event,data['platforms'],ranks)
+    from .freshness import HOT_SOURCES, held_back_reason
+    hot = set(s.scalars(select(Snapshot.signal_id).where(Snapshot.signal_id.in_([x.id for x in signals]), Snapshot.source_id.in_(HOT_SOURCES))))
+    data['held_back'] = held_back_reason(signals, hot)
     data['feedback'] = [asdict(f) for f in s.scalars(select(Feedback).where(Feedback.event_id == event.id).order_by(Feedback.created_at.desc()))]
     return data
 
 @app.get('/api/events')
-def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0)):
+def events(q: str = '', platform: str = '', feedback: str = '', category: str = '', entity: str = '', sort: str = Query('latest',pattern='^(latest|priority)$'), limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), held: bool = False):
     with Session() as s:
         query = select(Event)
+        # 旧文不刷屏: undated or old article entries are stored but only shown on request (held=true).
+        if not held and not feedback:
+            from .freshness import event_listed
+            query = query.where(event_listed())
         if q:
             query = query.where(Event.title.contains(q, autoescape=True))
         if platform:
@@ -430,10 +437,11 @@ def brief_detail(brief_id: str):
                 'topics': topics, 'others': others}
 
 @app.get('/api/categories')
-def categories():
+def categories(held: bool = False):
     from .digest import CATEGORIES
+    from .freshness import event_listed
     with Session() as s:
-        counts = dict(s.execute(select(func.json_extract(Event.insight_json, '$.category'), func.count()).where(Event.insight_json.is_not(None), ~Event.id.in_(select(Feedback.event_id).where(Feedback.action == 'ignored'))).group_by(func.json_extract(Event.insight_json, '$.category'))).all())
+        counts = dict(s.execute(select(func.json_extract(Event.insight_json, '$.category'), func.count()).where(Event.insight_json.is_not(None), Event.id.is_not(None) if held else event_listed(),~Event.id.in_(select(Feedback.event_id).where(Feedback.action == 'ignored'))).group_by(func.json_extract(Event.insight_json, '$.category'))).all())
         return [{'category': c, 'count': counts.get(c, 0)} for c in CATEGORIES]
 
 @app.get('/api/insights')

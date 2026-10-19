@@ -160,6 +160,34 @@ async def enrich(platform: str, items: list[Item], cap: int = 30) -> int:
         await asyncio.gather(*(one(client, item) for item in targets))
     return sum(1 for item in targets if item.summary)
 
+# Boards that list no publication time; each entry's own API has it (HN submission time, GitHub repo creation time).
+DATED_PLATFORMS = {'hackernews', 'github'}
+ITEM_APIS = {'hackernews': 'https://hacker-news.firebaseio.com/v0/item/{}.json', 'github': 'https://api.github.com/repos/{}'}
+
+def item_time(platform: str, data) -> str | None:
+    """Trusted publication time from an item's own API response; None when it has none."""
+    if not isinstance(data, dict):
+        return None
+    if platform == 'hackernews':
+        return epoch_iso(data.get('time'))
+    if platform == 'github':
+        return feed_time(data.get('created_at'))
+    return None
+
+async def date_items(platform: str, items: list[Item], cap: int = 30) -> int:
+    """Fill published_at for undated items (旧文不刷屏). Best effort: a failed read leaves the item undated."""
+    targets = [item for item in items if not item.published_at][:cap]
+    semaphore = asyncio.Semaphore(3)
+    async def one(client, item):
+        async with semaphore:
+            try:
+                item.published_at = item_time(platform, (await get(client, ITEM_APIS[platform].format(item.external_id))).json())
+            except (UpstreamError, httpx.HTTPError, ValueError, TypeError):
+                pass
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=BROWSER_HEADERS) as client:
+        await asyncio.gather(*(one(client, item) for item in targets))
+    return sum(1 for item in targets if item.published_at)
+
 def epoch_iso(value) -> str | None:
     return datetime.fromtimestamp(int(value), timezone.utc).isoformat() if value else None
 

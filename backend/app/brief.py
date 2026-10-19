@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from .db import Session
 from .digest import CATEGORIES, digest_input
+from .freshness import event_listed
 from .models import Brief, Event, Feedback, Profile, Task, now
 from .pi_bridge import PiError, run, runtime_command
 from .ranking import score
@@ -39,7 +40,8 @@ def candidates(s):
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=window)).isoformat()
     ignored = select(Feedback.event_id).where(Feedback.action == 'ignored')
     rows = []
-    for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff, Event.insight_json.is_not(None), ~Event.id.in_(ignored))):
+    # 旧文不刷屏: article entries without a trusted, recent publication time are not candidates.
+    for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff, Event.insight_json.is_not(None), ~Event.id.in_(ignored), event_listed())):
         item = digest_input(s, event)
         platforms = sorted({source['platform'] for source in item['sources']})
         priority = score(event, platforms, [source['rank'] for source in item['sources'] if source['rank']])['priority']

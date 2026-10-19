@@ -13,7 +13,7 @@ def make_events(n=3, summary=True):
         for i in range(n):
             event = Event(title=f'Model {i} released', canonical_url=f'https://example.com/{i}', first_seen_at=stamp)
             signal = Signal(platform='github', external_id=f'org/{i}', canonical_url=f'https://example.com/{i}', title=f'Model {i} released',
-                            summary='An open model for long context.' if summary and i else None, byline='Python')
+                            summary='An open model for long context.' if summary and i else None, byline='Python', published_at='2026-01-18T21:13:39+00:00')
             s.add_all([event, signal]); s.flush()
             s.add(EventSignal(event_id=event.id, signal_id=signal.id))
             ids.append(event.id)

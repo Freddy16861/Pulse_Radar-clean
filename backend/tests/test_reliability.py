@@ -75,7 +75,8 @@ def test_feedback_can_be_undone(client):
     assert client.get('/api/events').json()['total']==0
     assert client.get('/api/events?feedback=ignored').json()['total']==1
     client.post('/api/events/'+event_id+'/feedback',json={'action':'reset'})
-    assert client.get('/api/events').json()['total']==1
+    # The bare event has no dated signal, so it is held back from the default view (旧文不刷屏).
+    assert client.get('/api/events?held=true').json()['total']==1
 
 def test_concurrent_emit_allocates_unique_sequences():
     from concurrent.futures import ThreadPoolExecutor

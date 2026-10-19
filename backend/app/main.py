@@ -222,6 +222,42 @@ def source_patch(source_id: str, data: SourcePatch):
             setattr(source, key, value)
         return asdict(source)
 
+class OpmlImport(BaseModel):
+    opml: str = Field(min_length=1, max_length=1_000_000)
+    dry_run: bool = False  # report what would happen without saving
+
+def rss_source(s, source_id):
+    source = s.get(Source, source_id)
+    if not source:
+        raise HTTPException(404, 'source_not_found')
+    if source.platform != 'rss':
+        raise HTTPException(400, 'feeds_not_supported')
+    return source
+
+@app.post('/api/sources/{source_id}/opml')
+def opml_import(source_id: str, data: OpmlImport):
+    """Append the feeds of an OPML file: duplicates skipped, refused addresses listed with their reason, never saved."""
+    from . import opml
+    try:
+        incoming = opml.parse(data.opml)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    with Session.begin() as s:
+        source = rss_source(s, source_id)
+        result = opml.plan(source.config_json.get('feeds', []), incoming)
+        if not data.dry_run and result['added']:
+            source.config_json = {**source.config_json, 'feeds': result['feeds']}
+        return {'dry_run': data.dry_run, 'found': len(incoming), 'total': len(result['feeds']),
+                **{key: result[key] for key in ('added', 'duplicates', 'rejected')}}
+
+@app.get('/api/sources/{source_id}/opml')
+def opml_export(source_id: str):
+    from . import opml
+    with Session() as s:
+        source = rss_source(s, source_id)
+        content = opml.export(source.config_json.get('feeds', []), f'PulseRadar · {source.name}')
+    return Response(content, media_type='text/x-opml; charset=utf-8', headers={'Content-Disposition': f'attachment; filename="pulseradar-{source_id}.opml"'})
+
 class ScanInput(BaseModel):
     source_ids: list[str] | None = Field(default=None, max_length=10)
 

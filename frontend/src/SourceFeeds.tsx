@@ -1,10 +1,43 @@
 import { useState } from 'react'
-import { Save, Search } from 'lucide-react'
+import { Download, Save, Search, Upload } from 'lucide-react'
 import { PreviewResult, type Preview } from './FeedPreview'
 
 type Tiered = { tier?: string }
 type FeedConfig = { channels?: ({ id: string; name: string } & Tiered)[]; feeds?: ({ url: string; name: string } & Tiered)[]; subreddits?: { name: string }[]; accounts?: ({ name: string } & Tiered)[] }
-type Props = { platform: string; config: FeedConfig; busy: boolean; onSave: (patch: FeedConfig) => Promise<void>; onPreview?: (url: string) => Promise<Preview> }
+type OpmlEntry = { url: string; name: string; reason?: string }
+export type OpmlResult = { dry_run: boolean; found: number; total: number; added: OpmlEntry[]; duplicates: OpmlEntry[]; rejected: OpmlEntry[] }
+type Props = { platform: string; config: FeedConfig; busy: boolean; onSave: (patch: FeedConfig) => Promise<void>; onPreview?: (url: string) => Promise<Preview>
+  opml?: { exportHref: string; run: (text: string, dryRun: boolean) => Promise<OpmlResult>; onImported: () => void } }
+const REFUSED: Record<string, string> = { not_https: '不是 https 地址', feed_url_not_public: '本机或内网地址', invalid_feed_url: '地址无效', too_many_feeds: '超过 50 个订阅源上限' }
+
+// OPML: append the feeds of a reader's export (dry run first), or download the current list.
+function OpmlTools({ opml }: { opml: NonNullable<Props['opml']> }) {
+  const [text, setText] = useState('')
+  const [plan, setPlan] = useState<OpmlResult | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const pick = (file: File | undefined) => {
+    if (!file) return
+    setError(''); setPlan(null); setLoading(true)
+    file.text().then(content => { setText(content); return opml.run(content, true) }).then(setPlan).catch(e => setError((e as Error).message)).finally(() => setLoading(false))
+  }
+  return <div className="feed-preview opml-tools">
+    <div className="actions">
+      <label className="file-button"><Upload size={14}/>{loading ? '读取中…' : '导入 OPML'}<input type="file" accept=".opml,.xml,text/xml,text/x-opml" onChange={e => { pick(e.target.files?.[0]); e.target.value = '' }}/></label>
+      <a className="button-link" href={opml.exportHref} download><Download size={14}/>导出 OPML</a>
+    </div>
+    {error && <p className="error-text">{error}</p>}
+    {plan && <div className="preview-result">
+      <p className="preview-summary">文件里 {plan.found} 个订阅源：将新增 {plan.added.length} 个，已订阅 {plan.duplicates.length} 个，不导入 {plan.rejected.length} 个{plan.added.length > 0 && `；导入后共 ${plan.total} 个`}</p>
+      {plan.rejected.length > 0 && <><p className="muted small">以下地址不导入：</p><ul>{plan.rejected.map(r => <li key={r.url}><code>{r.url}</code> · {REFUSED[r.reason || ''] || r.reason}</li>)}</ul></>}
+      {plan.added.length > 0 && <details><summary>将新增的订阅源</summary><ul>{plan.added.map(a => <li key={a.url}>{a.name || a.url} · <code>{a.url}</code></li>)}</ul></details>}
+      <div className="actions">
+        {plan.added.length > 0 && <button className="primary" disabled={loading} onClick={() => { setLoading(true); opml.run(text, false).then(() => { setPlan(null); opml.onImported() }).catch(e => setError((e as Error).message)).finally(() => setLoading(false)) }}>确认导入 {plan.added.length} 个</button>}
+        <button onClick={() => setPlan(null)}>取消</button>
+      </div>
+    </div>}
+  </div>
+}
 
 // An optional "#T1" / "#T1_5" / "#T2" on a line sets that feed's or account's tier (backend/app/tiers.py).
 const TIER = /\s#(T1_5|T1|T2)\b/i
@@ -86,7 +119,7 @@ function TryFeed({ onPreview, onAdd }: { onPreview: (url: string) => Promise<Pre
   </div>
 }
 
-export function SourceFeeds({ platform, config, busy, onSave, onPreview }: Props) {
+export function SourceFeeds({ platform, config, busy, onSave, onPreview, opml }: Props) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(() => toText(platform, config))
   const [error, setError] = useState('')
@@ -97,6 +130,7 @@ export function SourceFeeds({ platform, config, busy, onSave, onPreview }: Props
     <label htmlFor={`feeds-${platform}`}>{platform === 'youtube' ? '每行一个频道：频道 ID 或 youtube.com/channel/ 链接，后面可写名称' : platform === 'reddit' ? '每行一个子版名，最多 10 个；popular 为全站热门，单独读取，其余合并成一个订阅' : platform === 'instagram_accounts' ? '每行一个 Instagram 账号名，最多 10 个；每个账号扫描约 11 秒，只收近 7 天的帖子' : '每行一个订阅源：https 地址，后面可写名称'}{platform !== 'reddit' && '。行末可写 #T1（官方一手）、#T1_5（准官方）或 #T2（媒体与个人）'}</label>
     <textarea id={`feeds-${platform}`} value={text} rows={Math.min(10, Math.max(4, text.split('\n').length + 1))} onChange={e => { setText(e.target.value); setError('') }}/>
     {error && <p className="error-text">{error}</p>}
+    {platform === 'rss' && opml && <OpmlTools opml={{ ...opml, onImported: () => { setOpen(false); opml.onImported() } }}/>}
     {platform === 'rss' && onPreview && <TryFeed onPreview={onPreview} onAdd={line => setText(t => (t.trim() ? t.trimEnd() + '\n' : '') + line)}/>}
     <div className="actions"><button disabled={busy} onClick={() => {
       const patch = parse(platform, text)

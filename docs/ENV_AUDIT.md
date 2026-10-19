@@ -60,6 +60,10 @@
 
 https://www.anthropic.com/news 直接请求返回 200、约 430 KB 服务端渲染 HTML（Next.js，Cache-Control no-store，没有 ETag/Last-Modified，也没有 RSS）。列表项是 `<a class="PublicationList-module-scss-module__…__listItem">`，内含 `<time>Oct 18, 2026</time>`、分类和 `…__title` 标题；类名带构建哈希，所以默认配置用 `a[class*="PublicationList"][class*="listItem"]`、`[class*="__title"]`、`time` 这类只匹配稳定部分的选择器，网站改版后需要在设置页调整。页面上方的精选卡片与列表重复，不另收。数据库副本上扫描 web_lists：10 条全部有标题、链接、日期，近 7 天 4 条入库（T1，摘要经 Jina 补读）；预览接口同样返回 10 条。解析用已在 requirements.lock 里的 beautifulsoup4 4.15.0 / soupsieve 3.0.3（纯 Python），没有新增依赖。
 
+### OPML 实测（2026-10-19）
+
+用公开的 hn-popular-blogs-2025.opml（92 个订阅，gist emschwartz/e6d2bf86…）在数据库副本上导入：先 dry_run，再正式导入，原有 7 个之外新增 43 个到 50 个上限，2 个 http 地址（antirez.com、aaronsw.com）不导入，其余 47 个列为超过上限；再导入一次新增 0、已订阅 43。导出得到 50 个 outline，等级在 category 里，能被同一个导入器读回。
+
 ### 国内平台实测（2026-10-19）
 
 | 来源 | 入口 | 结果 | 处理 |

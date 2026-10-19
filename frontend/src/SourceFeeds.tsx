@@ -1,26 +1,36 @@
 import { useState } from 'react'
 import { Save } from 'lucide-react'
 
-type FeedConfig = { channels?: { id: string; name: string }[]; feeds?: { url: string; name: string }[]; subreddits?: { name: string }[]; accounts?: { name: string }[] }
+type Tiered = { tier?: string }
+type FeedConfig = { channels?: ({ id: string; name: string } & Tiered)[]; feeds?: ({ url: string; name: string } & Tiered)[]; subreddits?: { name: string }[]; accounts?: ({ name: string } & Tiered)[] }
 type Props = { platform: string; config: FeedConfig; busy: boolean; onSave: (patch: FeedConfig) => Promise<void> }
+
+// An optional "#T1" / "#T1_5" / "#T2" on a line sets that feed's or account's tier (backend/app/tiers.py).
+const TIER = /\s#(T1_5|T1|T2)\b/i
+const tierTag = (e: Tiered) => e.tier ? ` #${e.tier}` : ''
+function splitTier(line: string): [string, string | undefined] {
+  const m = line.match(TIER)
+  return m ? [line.replace(TIER, '').trim(), m[1].toUpperCase()] : [line, undefined]
+}
 
 // One entry per line: "<channel id or URL> <name>" for YouTube, "<feed URL> <name>" for RSS, a subreddit name for Reddit.
 const toText = (platform: string, config: FeedConfig) => platform === 'youtube'
-  ? (config.channels || []).map(c => `${c.id} ${c.name}`.trim()).join('\n')
+  ? (config.channels || []).map(c => `${c.id} ${c.name}`.trim() + tierTag(c)).join('\n')
   : platform === 'reddit'
     ? (config.subreddits || []).map(r => r.name).join('\n')
     : platform === 'instagram_accounts'
-      ? (config.accounts || []).map(a => a.name).join('\n')
-      : (config.feeds || []).map(f => `${f.url} ${f.name}`.trim()).join('\n')
+      ? (config.accounts || []).map(a => a.name + tierTag(a)).join('\n')
+      : (config.feeds || []).map(f => `${f.url} ${f.name}`.trim() + tierTag(f)).join('\n')
 
 function parse(platform: string, text: string): FeedConfig | string {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
   if (platform === 'youtube') {
     const channels = []
-    for (const line of lines) {
+    for (const raw of lines) {
+      const [line, tier] = splitTier(raw)
       const id = line.match(/UC[\w-]{22}/)?.[0]
       if (!id) return `无法识别频道 ID：${line}（需要 UC 开头的 24 位 ID 或 /channel/ 链接）`
-      channels.push({ id, name: line.replace(/\S*UC[\w-]{22}\S*/, '').trim() })
+      channels.push({ id, name: line.replace(/\S*UC[\w-]{22}\S*/, '').trim(), tier })
     }
     return { channels }
   }
@@ -36,19 +46,21 @@ function parse(platform: string, text: string): FeedConfig | string {
   }
   if (platform === 'instagram_accounts') {
     const accounts = []
-    for (const line of lines) {
+    for (const raw of lines) {
+      const [line, tier] = splitTier(raw)
       const name = line.replace(/^(https?:\/\/(www\.)?instagram\.com)?\/?@?/i, '').replace(/\/.*$/, '')
       if (!/^[A-Za-z0-9._]{1,30}$/.test(name)) return `无法识别账号：${line}（写账号名，如 openai 或 instagram.com/openai）`
-      accounts.push({ name: name.toLowerCase() })
+      accounts.push({ name: name.toLowerCase(), tier })
     }
     if (accounts.length > 10) return '最多 10 个账号'
     return { accounts }
   }
   const feeds = []
-  for (const line of lines) {
+  for (const raw of lines) {
+    const [line, tier] = splitTier(raw)
     const [url, ...name] = line.split(/\s+/)
     if (!url.startsWith('https://')) return `订阅源需要 https 地址：${line}`
-    feeds.push({ url, name: name.join(' ') })
+    feeds.push({ url, name: name.join(' '), tier })
   }
   return { feeds }
 }
@@ -61,7 +73,7 @@ export function SourceFeeds({ platform, config, busy, onSave }: Props) {
   const unit = platform === 'youtube' ? '个频道' : platform === 'reddit' ? '个子版' : platform === 'instagram_accounts' ? '个账号' : '个订阅源'
   if (!open) return <button className="text-button feed-toggle" onClick={() => { setText(toText(platform, config)); setOpen(true) }}>{count} {unit} · 编辑</button>
   return <div className="feed-editor">
-    <label htmlFor={`feeds-${platform}`}>{platform === 'youtube' ? '每行一个频道：频道 ID 或 youtube.com/channel/ 链接，后面可写名称' : platform === 'reddit' ? '每行一个子版名，最多 10 个；popular 为全站热门，单独读取，其余合并成一个订阅' : platform === 'instagram_accounts' ? '每行一个 Instagram 账号名，最多 10 个；每个账号扫描约 11 秒，只收近 7 天的帖子' : '每行一个订阅源：https 地址，后面可写名称'}</label>
+    <label htmlFor={`feeds-${platform}`}>{platform === 'youtube' ? '每行一个频道：频道 ID 或 youtube.com/channel/ 链接，后面可写名称' : platform === 'reddit' ? '每行一个子版名，最多 10 个；popular 为全站热门，单独读取，其余合并成一个订阅' : platform === 'instagram_accounts' ? '每行一个 Instagram 账号名，最多 10 个；每个账号扫描约 11 秒，只收近 7 天的帖子' : '每行一个订阅源：https 地址，后面可写名称'}{platform !== 'reddit' && '。行末可写 #T1（官方一手）、#T1_5（准官方）或 #T2（媒体与个人）'}</label>
     <textarea id={`feeds-${platform}`} value={text} rows={Math.min(10, Math.max(4, text.split('\n').length + 1))} onChange={e => { setText(e.target.value); setError('') }}/>
     {error && <p className="error-text">{error}</p>}
     <div className="actions"><button disabled={busy} onClick={() => {

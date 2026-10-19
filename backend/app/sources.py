@@ -17,6 +17,7 @@ from xml.etree import ElementTree
 import httpx
 from . import social
 from .social import SocialError
+from .tiers import feed_tier
 
 PARSER_VERSION = 'jina-markdown-v1'
 TRACKING = {'fbclid', 'gclid', 'msclkid', 'ref_src', 'ref_url'}
@@ -39,6 +40,7 @@ class Item:
     published_at: str | None = None
     summary: str | None = None   # Source-provided description or excerpt, never model-written.
     byline: str | None = None    # Author, channel, node or site that published it.
+    tier: str | None = None      # Feed/account tier when a multi-feed source tiers its entries (tiers.py).
 
 @dataclass
 class Batch:
@@ -355,6 +357,16 @@ def feed_urls(source) -> list[str]:
         return urls + ([f"https://www.reddit.com/r/{'+'.join(picked)}/.rss?limit=50"] if picked else [])
     return [feed['url'] for feed in config.get('feeds', [])]
 
+def feed_tiers(source) -> dict[str, str]:
+    """Feed URL -> tier for sources that tier each feed (RSS feeds, YouTube channels)."""
+    config = source.config_json or {}
+    source_tier = getattr(source, 'tier', None) or 'T2'
+    if source.platform == 'youtube':
+        return {f"https://www.youtube.com/feeds/videos.xml?channel_id={c['id']}": feed_tier(c, source_tier) for c in config.get('channels', [])}
+    if source.platform == 'rss':
+        return {f['url']: feed_tier(f, source_tier) for f in config.get('feeds', [])}
+    return {}
+
 async def get(client, url, headers=None):
     response = await client.get(url, headers=headers)
     if response.status_code == 429:
@@ -373,6 +385,7 @@ async def read_feeds(client, source, max_age_hours):
     if not urls:
         raise UpstreamError('no_feeds_configured')
     reddit = source.platform == 'reddit'
+    tiers = feed_tiers(source)
     semaphore = asyncio.Semaphore(1 if reddit else 4)
     async def one(url):
         async with semaphore:
@@ -387,6 +400,8 @@ async def read_feeds(client, source, max_age_hours):
                     await asyncio.sleep(REDDIT_GAP_SECONDS)  # The per-minute budget resets; one more try.
                     response = await get(client, url)
                 parsed = parse_feed(source.platform, response.text)
+                for item in parsed:
+                    item.tier = tiers.get(url)
                 return parsed, None if parsed else 'source_layout_changed'
             except UpstreamError as exc:
                 return [], exc.code
@@ -445,6 +460,10 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 else:
                     rows, raw_count, warning = await social.read_browser(source, max_age_hours)
                 items = [Item(rank=i + 1, **{**row, 'url': canonical_url(row['url'])}) for i, row in enumerate(rows)]
+                if source.id == 'instagram_accounts':
+                    accounts = {'@' + a['name'].lower(): feed_tier(a, getattr(source, 'tier', None) or 'T2') for a in (source.config_json or {}).get('accounts', [])}
+                    for item in items:
+                        item.tier = accounts.get((item.byline or '').lower())
             else:
                 raise ValueError('unknown_adapter')
         if not raw_count:

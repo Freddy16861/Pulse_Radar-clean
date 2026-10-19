@@ -172,6 +172,8 @@ footer { display: flex; justify-content: space-between; padding: 16px 40px; bord
 .filter-right .chips { flex-wrap: nowrap; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
 .filter-right .chip { padding: 3px 12px; white-space: nowrap; }
 .held-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
+.tier-select { margin-left: 8px; font-size: 12px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); }
+.tag.tier { margin-left: 6px; color: var(--accent, #2563eb); border-color: currentColor; }
 .tag.held { margin-left: 6px; color: var(--text-3); border-style: dashed; }
 .filters select { font-size: var(--fs-sm); padding: 6px 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

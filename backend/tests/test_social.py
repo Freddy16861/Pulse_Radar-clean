@@ -128,8 +128,9 @@ def test_instagram_accounts_are_seeded_and_validated(client):
     from app.models import Source
     with Session() as s:
         assert [a['name'] for a in s.get(Source, 'instagram_accounts').config_json['accounts']][:2] == ['openai', 'chatgpt']
-    saved = client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': 'OpenAI'}, {'name': 'perplexity.ai'}]})
-    assert saved.status_code == 200 and saved.json()['config_json']['accounts'] == [{'name': 'openai'}, {'name': 'perplexity.ai'}]
+    saved = client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': 'OpenAI'}, {'name': 'perplexity.ai', 'tier': 'T1_5'}]})
+    assert saved.status_code == 200 and saved.json()['config_json']['accounts'] == [{'name': 'openai', 'tier': 'T1'}, {'name': 'perplexity.ai', 'tier': 'T1_5'}]
+    assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': 'x', 'tier': 'HOT'}]}).status_code == 422
     assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': '../x'}]}).status_code == 422
     assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': f'a{i}'} for i in range(11)]}).status_code == 422
     assert client.patch('/api/sources/instagram_explore', json={'accounts': []}).status_code == 400

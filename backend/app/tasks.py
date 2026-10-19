@@ -8,6 +8,7 @@ from .db import Session
 from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, now, uid
 from .sources import fetch, enrich, date_items, ENRICHED_PLATFORMS, DATED_PLATFORMS
 from .settings import ROOT, CONFIG, DATA
+from .tiers import best_tier
 
 ACTIVE = ('queued', 'running', 'cancelling', 'retry_wait')
 TERMINAL = ('succeeded', 'partial', 'failed', 'cancelled', 'interrupted')
@@ -89,6 +90,8 @@ def ingest(session, source, run, batch):
         signal.byline = item.byline or signal.byline
         # A date found on a later read fills an undated entry (旧文不刷屏); a known date is never replaced.
         signal.published_at = signal.published_at or item.published_at
+        # The same post can arrive through an official account and a recommendation feed: keep the most first-hand tier.
+        signal.tier = best_tier([signal.tier, item.tier or source.tier])
         session.add(Snapshot(source_id=source.id, signal_id=signal.id, fetch_run_id=run.id, observed_at=batch.fetched_at, rank=item.rank, metrics_json=item.metrics))
         event = session.scalar(select(Event).where(Event.canonical_url == signal.canonical_url))
         if not event:

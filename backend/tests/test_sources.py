@@ -81,7 +81,12 @@ def test_feed_config_is_validated(client):
     for url in ('https://localhost/rss', 'https://127.0.0.1/rss', 'https://intranet/rss', 'http://example.com/rss'):
         assert client.patch('/api/sources/rss_feeds', json={'feeds': [{'url': url}]}).status_code in (400, 422), url
     saved = client.patch('/api/sources/rss_feeds', json={'feeds': [{'url': 'https://example.com/feed?utm_source=x', 'name': 'Ex'}]})
-    assert saved.json()['config_json']['feeds'] == [{'url': 'https://example.com/feed', 'name': 'Ex'}]
+    assert saved.json()['config_json']['feeds'] == [{'url': 'https://example.com/feed', 'name': 'Ex', 'tier': 'T2'}]
+    # Official hosts default to T1; an explicit tier wins.
+    saved = client.patch('/api/sources/rss_feeds', json={'feeds': [{'url': 'https://openai.com/news/rss.xml'}, {'url': 'https://www.qbitai.com/feed', 'tier': 'T1_5'}]})
+    assert [f['tier'] for f in saved.json()['config_json']['feeds']] == ['T1', 'T1_5']
+    assert client.patch('/api/sources/hn_top', json={'tier': 'T1'}).json()['tier'] == 'T1'
+    assert client.patch('/api/sources/hn_top', json={'tier': 'T3'}).status_code == 422
 
 def test_boards_capture_descriptions_and_real_counts():
     from app.sources import parse_board

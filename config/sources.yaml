@@ -1,9 +1,12 @@
 # Bootstrap only: after first startup, the database owns effective settings.
+# tier (app/tiers.py): T1 official first-hand, T1_5 official/quasi-official, T2 media and people, HOT hot lists.
+# Multi-feed sources tier each feed/channel/account.
 sources:
   - id: hn_top
     name: Hacker News · 热门
     platform: hackernews
     board: top
+    tier: T2
     url: https://news.ycombinator.com/
     enabled: true
     min_interval_minutes: 60
@@ -11,6 +14,7 @@ sources:
     name: GitHub · 今日趋势
     platform: github
     board: daily
+    tier: T1_5
     url: https://github.com/trending?since=daily
     enabled: true
     min_interval_minutes: 120
@@ -18,6 +22,7 @@ sources:
     name: Hugging Face · 模型趋势
     platform: huggingface
     board: trending
+    tier: T1_5
     url: https://huggingface.co/api/models?sort=trendingScore&limit=30&expand[]=pipeline_tag&expand[]=likes&expand[]=downloads&expand[]=createdAt&expand[]=trendingScore&expand[]=safetensors
     enabled: true
     min_interval_minutes: 120
@@ -26,6 +31,7 @@ sources:
     name: B站 · 综合热门
     platform: bilibili
     board: popular
+    tier: T2
     url: https://api.bilibili.com/x/web-interface/popular?ps=30&pn=1
     enabled: true
     min_interval_minutes: 60
@@ -33,6 +39,7 @@ sources:
     name: V2EX · 最热主题
     platform: v2ex
     board: hot
+    tier: T2
     url: https://www.v2ex.com/api/topics/hot.json
     enabled: true
     min_interval_minutes: 60
@@ -40,6 +47,7 @@ sources:
     name: 知乎 · 热榜
     platform: zhihu
     board: hot
+    tier: HOT
     url: https://api.zhihu.com/topstory/hot-list?limit=50
     enabled: true
     min_interval_minutes: 60
@@ -48,6 +56,7 @@ sources:
     name: 抖音 · 热榜
     platform: douyin
     board: hot
+    tier: HOT
     url: https://www.douyin.com/aweme/v1/web/hot/search/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&detail_list=1
     enabled: true
     min_interval_minutes: 60
@@ -55,6 +64,7 @@ sources:
     name: 今日头条 · 热榜
     platform: toutiao
     board: hot
+    tier: HOT
     url: https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc
     enabled: true
     min_interval_minutes: 60
@@ -62,6 +72,7 @@ sources:
     name: 百度 · 热搜
     platform: baidu
     board: realtime
+    tier: HOT
     url: https://top.baidu.com/api/board?platform=wise&tab=realtime
     enabled: true
     min_interval_minutes: 60
@@ -69,6 +80,7 @@ sources:
     name: 掘金 · 热榜
     platform: juejin
     board: hot
+    tier: HOT
     url: https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot
     enabled: true
     min_interval_minutes: 120
@@ -76,6 +88,7 @@ sources:
     name: B站 · 热搜词
     platform: bilibili
     board: hotword
+    tier: HOT
     url: https://s.search.bilibili.com/main/hotword?limit=30
     enabled: true
     min_interval_minutes: 60
@@ -84,6 +97,7 @@ sources:
     name: 微博 · 科技热搜
     platform: weibo
     board: tech
+    tier: HOT
     url: https://s.weibo.com/top/summary?cate=tech
     enabled: true
     min_interval_minutes: 60
@@ -91,6 +105,7 @@ sources:
     name: 微博 · 热搜
     platform: weibo
     board: realtime
+    tier: HOT
     url: https://s.weibo.com/top/summary?cate=realtimehot
     enabled: true
     min_interval_minutes: 60
@@ -98,6 +113,7 @@ sources:
     name: B站 · 知识区排行
     platform: bilibili
     board: rank_knowledge
+    tier: T2
     url: https://www.bilibili.com/v/popular/rank/knowledge
     enabled: true
     min_interval_minutes: 120
@@ -106,36 +122,39 @@ sources:
     name: YouTube · 关注频道
     platform: youtube
     board: channels
+    tier: T2
     url: https://www.youtube.com/feeds/videos.xml
     enabled: true
     min_interval_minutes: 60
     config_json:
       channels:
-        - {id: UCbfYPyITQ-7l4upoX8nvctg, name: Two Minute Papers}
-        - {id: UCNJ1Ymd5yFuUPtn21xtRbbw, name: AI Explained}
-        - {id: UCZHmQk67mSJgfCCTn7xBfew, name: Yannic Kilcher}
-        - {id: UCXUPKJO5MZQN11PqgIvyuvQ, name: Andrej Karpathy}
+        - {id: UCbfYPyITQ-7l4upoX8nvctg, name: Two Minute Papers, tier: T2}
+        - {id: UCNJ1Ymd5yFuUPtn21xtRbbw, name: AI Explained, tier: T2}
+        - {id: UCZHmQk67mSJgfCCTn7xBfew, name: Yannic Kilcher, tier: T2}
+        - {id: UCXUPKJO5MZQN11PqgIvyuvQ, name: Andrej Karpathy, tier: T2}
   - id: rss_feeds
     name: RSS · AI 官方博客
     platform: rss
     board: feeds
+    tier: T2
     url: ''
     enabled: true
     min_interval_minutes: 60
     config_json:
       feeds:
-        - {url: 'https://openai.com/news/rss.xml', name: OpenAI News}
-        - {url: 'https://deepmind.google/blog/rss.xml', name: Google DeepMind}
-        - {url: 'https://blog.google/innovation-and-ai/technology/ai/rss/', name: Google AI}
-        - {url: 'https://huggingface.co/blog/feed.xml', name: Hugging Face Blog}
-        - {url: 'https://www.qbitai.com/feed', name: 量子位}
-        - {url: 'https://sspai.com/feed', name: 少数派}
-        - {url: 'https://www.ithome.com/rss/', name: IT之家}
+        - {url: 'https://openai.com/news/rss.xml', name: OpenAI News, tier: T1}
+        - {url: 'https://deepmind.google/blog/rss.xml', name: Google DeepMind, tier: T1}
+        - {url: 'https://blog.google/innovation-and-ai/technology/ai/rss/', name: Google AI, tier: T1}
+        - {url: 'https://huggingface.co/blog/feed.xml', name: Hugging Face Blog, tier: T1}
+        - {url: 'https://www.qbitai.com/feed', name: 量子位, tier: T2}
+        - {url: 'https://sspai.com/feed', name: 少数派, tier: T2}
+        - {url: 'https://www.ithome.com/rss/', name: IT之家, tier: T2}
   # Reddit's official RSS needs no login (the .json API is blocked). No vote counts in RSS; posts keep hot order.
   - id: reddit_hot
     name: Reddit · 热门
     platform: reddit
     board: hot
+    tier: T2
     url: https://www.reddit.com/
     enabled: true
     min_interval_minutes: 60
@@ -154,6 +173,7 @@ sources:
     name: X · 热门榜（美国）
     platform: x
     board: trends
+    tier: HOT
     url: https://x.com/explore/tabs/trending
     enabled: true
     min_interval_minutes: 60
@@ -162,6 +182,7 @@ sources:
     name: X · 探索推荐
     platform: x
     board: explore
+    tier: HOT
     url: https://x.com/explore
     enabled: true
     min_interval_minutes: 60
@@ -169,6 +190,7 @@ sources:
     name: Instagram · 探索与 Reels
     platform: instagram
     board: explore
+    tier: T2
     url: https://www.instagram.com/explore/
     enabled: true
     min_interval_minutes: 120
@@ -177,21 +199,23 @@ sources:
     name: Instagram · 关注账号
     platform: instagram
     board: accounts
+    tier: T1
     url: https://www.instagram.com/
     enabled: true
     min_interval_minutes: 120
     config_json:
       accounts:
-        - {name: openai}
-        - {name: chatgpt}
-        - {name: nvidia}
-        - {name: googledeepmind}
-        - {name: runwayapp}
-        - {name: microsoft}
+        - {name: openai, tier: T1}
+        - {name: chatgpt, tier: T1}
+        - {name: nvidia, tier: T1}
+        - {name: googledeepmind, tier: T1}
+        - {name: runwayapp, tier: T1}
+        - {name: microsoft, tier: T1}
   - id: facebook_reels
     name: Facebook · Reels
     platform: facebook
     board: reels
+    tier: T2
     url: https://www.facebook.com/reel/
     enabled: true
     min_interval_minutes: 120
@@ -199,6 +223,7 @@ sources:
     name: TikTok · 探索
     platform: tiktok
     board: explore
+    tier: T2
     url: https://www.tiktok.com/explore
     enabled: true
     min_interval_minutes: 120
@@ -206,6 +231,7 @@ sources:
     name: TikTok · 为你推荐
     platform: tiktok
     board: foryou
+    tier: T2
     url: https://www.tiktok.com/foryou
     enabled: true
     min_interval_minutes: 120

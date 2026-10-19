@@ -27,6 +27,8 @@ class Source(Base):
     consecutive_failures: Mapped[int] = mapped_column(default=0)
     # Multi-feed sources: {'channels': [...]} for YouTube, {'feeds': [...]} for RSS, {'subreddits': [...]} for Reddit.
     config_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Source tier (tiers.py): T1 official first-hand, T1_5 official/quasi-official, T2 media and people, HOT hot lists.
+    tier: Mapped[str] = mapped_column(default='T2')
 
 class FetchRun(Base):
     __tablename__ = 'fetch_runs'
@@ -56,6 +58,8 @@ class Signal(Base):
     last_seen_at: Mapped[str] = mapped_column(default=now)
     summary: Mapped[str | None] = mapped_column(Text)
     byline: Mapped[str | None]
+    # Most first-hand tier of the feeds/accounts that carried it; null for signals stored before tiers.
+    tier: Mapped[str | None]
 
 class Snapshot(Base):
     __tablename__ = 'metric_snapshots'

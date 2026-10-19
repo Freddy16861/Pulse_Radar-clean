@@ -18,7 +18,9 @@ X（`xapi`）：凭据优先取环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`�
 
 `Item` 为平台资源 ID、规范 URL、标题、榜位、真实指标与可空的 published_at。首版不从人类相对时间反推发布时间，不捏造互动指标。采集时间、首次发现时间与发布时间严格区分。
 
-旧文不刷屏（`freshness.py`，借鉴 AIHOT 同名规则）：热榜类来源（`HOT_SOURCES`：知乎、微博两榜、抖音、今日头条、百度、掘金、B站热搜词、X 热门榜与探索）本身表示"此刻在热"，不受限制。其余为文章型来源：信号要有可信发布时间，且发布时间不早于首次发现前 `scanning.max_age_hours`（默认 168 小时）；GitHub 与 Hugging Face 的可信时间是仓库/模型创建时间，趋势榜常见几个月前的仓库，只要求有日期、不按窗口归档。事件只要有一个信号满足条件即可列出。不满足的事件照常入库、加工，但不进今日简报候选、不进"全部线索"默认视图和分类计数（`GET /api/events?held=true` 与按收藏/忽略等状态筛选时显示，`held_back` 为 undated 或 archived）。HN 的时间取官方 API 的 item.time（发帖时间），GitHub 取 repos API 的 created_at，每次扫描只查库里还没有日期的条目（最多 30 条，失败保持无日期）；后续读到的日期会补进已有信号，已知日期不被覆盖。
+信源分级（`tiers.py`，迁移 007；等级划分与间距借鉴 AIHOT `industry/selection.ts`）：`sources.tier` 为 T1 官方一手（官方博客、Instagram 官方账号）、T1_5 官方账号与准官方（GitHub 仓库页、Hugging Face 模型卡）、T2 媒体与个人（HN、Reddit、B站、YouTube 个人频道、推荐流等）、HOT 热榜。多订阅源的来源给每个订阅源/频道/账号单独标 `tier`（存于 config_json，PATCH 时可带；RSS 未写时官方域名默认 T1，其余 T2；Instagram 账号默认 T1）。入库时信号记下携带它的订阅源等级，同一信号被多个来源收到时保留最一手的等级；事件等级取其信号中最一手的。排序把等级加到 AI 加工的相关度上（T1 +16、T1_5 +11，对应 AIHOT 门槛 60/65/76 的差距，封顶 100），只算一次，不另做第二次独立打分；今日简报候选按同一排序截取，提示词里附每条来源的等级。`PATCH /api/sources/{id}` 接受 `tier`；设置页可改每个来源的等级，订阅源编辑框行末写 `#T1`/`#T1_5`/`#T2`。
+
+旧文不刷屏（`freshness.py`，借鉴 AIHOT 同名规则）：热榜类来源（等级为 HOT 的来源：知乎、微博两榜、抖音、今日头条、百度、掘金、B站热搜词、X 热门榜与探索）本身表示"此刻在热"，不受限制。其余为文章型来源：信号要有可信发布时间，且发布时间不早于首次发现前 `scanning.max_age_hours`（默认 168 小时）；GitHub 与 Hugging Face 的可信时间是仓库/模型创建时间，趋势榜常见几个月前的仓库，只要求有日期、不按窗口归档。事件只要有一个信号满足条件即可列出。不满足的事件照常入库、加工，但不进今日简报候选、不进"全部线索"默认视图和分类计数（`GET /api/events?held=true` 与按收藏/忽略等状态筛选时显示，`held_back` 为 undated 或 archived）。HN 的时间取官方 API 的 item.time（发帖时间），GitHub 取 repos API 的 created_at，每次扫描只查库里还没有日期的条目（最多 30 条，失败保持无日期）；后续读到的日期会补进已有信号，已知日期不被覆盖。
 
 `raw_signals(platform, external_id)` 去重；多个来源榜单通过 snapshots 关联同一资源。相同 canonical URL 关联同一事件；保留各平台 signal、来源、run 与 snapshot。URL 只去常见跟踪参数，保留资源查询参数、路径大小写和协议。
 

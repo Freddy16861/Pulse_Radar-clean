@@ -90,22 +90,30 @@ def sources():
     with Session() as s:
         return [asdict(source) for source in s.scalars(select(Source).order_by(Source.id))]
 
+from .tiers import TIER_PATTERN, feed_tier
+# A feed, channel or account can be official (T1/T1_5) or not (T2); hot lists are whole sources.
+ENTRY_TIER = '^(T1|T1_5|T2)$'
+
 class Channel(BaseModel):
     id: str = Field(pattern=r'^UC[\w-]{22}$')
     name: str = Field(default='', max_length=100)
+    tier: str | None = Field(default=None, pattern=ENTRY_TIER)
 
 class Feed(BaseModel):
     url: str = Field(pattern=r'^https://', max_length=500)
     name: str = Field(default='', max_length=100)
+    tier: str | None = Field(default=None, pattern=ENTRY_TIER)
 
 class Subreddit(BaseModel):
     name: str = Field(pattern=r'^[A-Za-z0-9_]{2,21}$')
 
 class InstagramAccount(BaseModel):
     name: str = Field(pattern=r'^[A-Za-z0-9._]{1,30}$')
+    tier: str | None = Field(default=None, pattern=ENTRY_TIER)
 
 class SourcePatch(BaseModel):
     enabled: bool | None = None
+    tier: str | None = Field(default=None, pattern=TIER_PATTERN)
     min_interval_minutes: int | None = Field(default=None, ge=30, le=1440)
     channels: list[Channel] | None = Field(default=None, max_length=50)
     feeds: list[Feed] | None = Field(default=None, max_length=50)
@@ -138,11 +146,11 @@ def source_patch(source_id: str, data: SourcePatch):
         if data.channels is not None:
             if source.platform != 'youtube':
                 raise HTTPException(400, 'channels_not_supported')
-            source.config_json = {**source.config_json, 'channels': [c.model_dump() for c in data.channels]}
+            source.config_json = {**source.config_json, 'channels': [{**c.model_dump(), 'tier': c.tier or 'T2'} for c in data.channels]}
         if data.feeds is not None:
             if source.platform != 'rss':
                 raise HTTPException(400, 'feeds_not_supported')
-            source.config_json = {**source.config_json, 'feeds': [{'url': public_feed_url(f.url), 'name': f.name} for f in data.feeds]}
+            source.config_json = {**source.config_json, 'feeds': [{'url': url, 'name': f.name, 'tier': f.tier or feed_tier({'url': url}, 'T2')} for f in data.feeds for url in [public_feed_url(f.url)]]}
         if data.subreddits is not None:
             if source.platform != 'reddit':
                 raise HTTPException(400, 'subreddits_not_supported')
@@ -150,8 +158,8 @@ def source_patch(source_id: str, data: SourcePatch):
         if data.accounts is not None:
             if source.id != 'instagram_accounts':
                 raise HTTPException(400, 'accounts_not_supported')
-            source.config_json = {**source.config_json, 'accounts': [{'name': a.name.lower()} for a in data.accounts]}
-        for key, value in data.model_dump(exclude_none=True, include={'enabled', 'min_interval_minutes'}).items():
+            source.config_json = {**source.config_json, 'accounts': [{'name': a.name.lower(), 'tier': a.tier or 'T1'} for a in data.accounts]}
+        for key, value in data.model_dump(exclude_none=True, include={'enabled', 'min_interval_minutes', 'tier'}).items():
             setattr(source, key, value)
         return asdict(source)
 
@@ -187,14 +195,16 @@ def event_data(s, event):
     data['platforms'] = sorted({signal.platform for signal in signals})
     from .ranking import score
     ranks=[]
+    from .tiers import best_tier
+    data['tier']=best_tier([signal.tier for signal in signals])
     for signal, row in zip(signals, data['signals']):
         snapshot=s.scalar(select(Snapshot).where(Snapshot.signal_id==signal.id).order_by(Snapshot.observed_at.desc()).limit(1))
         if snapshot:
             ranks.append(snapshot.rank)
             row['rank'], row['metrics'] = snapshot.rank, snapshot.metrics_json
-    data['score_json']=score(event,data['platforms'],ranks)
-    from .freshness import HOT_SOURCES, held_back_reason
-    hot = set(s.scalars(select(Snapshot.signal_id).where(Snapshot.signal_id.in_([x.id for x in signals]), Snapshot.source_id.in_(HOT_SOURCES))))
+    data['score_json']=score(event,data['platforms'],ranks,[signal.tier for signal in signals])
+    from .freshness import hot_sources, held_back_reason
+    hot = set(s.scalars(select(Snapshot.signal_id).where(Snapshot.signal_id.in_([x.id for x in signals]), Snapshot.source_id.in_(hot_sources()))))
     data['held_back'] = held_back_reason(signals, hot)
     data['feedback'] = [asdict(f) for f in s.scalars(select(Feedback).where(Feedback.event_id == event.id).order_by(Feedback.created_at.desc()))]
     return data

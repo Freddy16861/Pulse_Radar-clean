@@ -38,7 +38,7 @@ def digest_input(s, event):
     sources = []
     for signal in signals:
         snapshot = s.scalar(select(Snapshot).where(Snapshot.signal_id == signal.id).order_by(Snapshot.observed_at.desc()).limit(1))
-        sources.append({'platform': signal.platform, 'byline': signal.byline, 'rank': snapshot.rank if snapshot else None, 'metrics': snapshot.metrics_json if snapshot else {}})
+        sources.append({'platform': signal.platform, 'byline': signal.byline, 'tier': signal.tier, 'rank': snapshot.rank if snapshot else None, 'metrics': snapshot.metrics_json if snapshot else {}})
     return {'event_id': event.id, 'title': event.title, 'summary': lead.summary if lead else None, 'sources': sources}
 
 # Bump when the digest output contract changes so existing insights are regenerated once.

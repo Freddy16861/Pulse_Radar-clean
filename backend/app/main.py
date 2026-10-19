@@ -103,10 +103,32 @@ def feed_health(s, source):
                      **judge(state.output_days if state else None)})
     return rows
 
+OUTPUT_DAYS = 7
+
+def output_rates(s, at=None):
+    """source id -> what it brought in over the last 7 days: entries it saw for the first time, and that per day.
+
+    Display only (产出频率只显示): how often a source is fetched (min_interval_minutes) is never changed from this.
+    A source observed for less than 7 days is averaged over the days it has been observed (at least one).
+    """
+    at = at or datetime.now(timezone.utc)
+    cutoff = (at - timedelta(days=OUTPUT_DAYS)).isoformat()
+    firsts = select(Snapshot.source_id, Snapshot.signal_id, func.min(Snapshot.observed_at).label('first')).group_by(Snapshot.source_id, Snapshot.signal_id).subquery()
+    counts = dict(s.execute(select(firsts.c.source_id, func.count()).where(firsts.c.first >= cutoff).group_by(firsts.c.source_id)).all())
+    since = dict(s.execute(select(Snapshot.source_id, func.min(Snapshot.observed_at)).group_by(Snapshot.source_id)).all())
+    rates = {}
+    for source_id, first in since.items():
+        observed = min(OUTPUT_DAYS, max(1.0, (at - datetime.fromisoformat(first)).total_seconds() / 86400))
+        count = counts.get(source_id, 0)
+        rates[source_id] = {'count': count, 'per_day': round(count / observed, 1), 'days': OUTPUT_DAYS, 'observed_days': round(observed, 1)}
+    return rates
+
 @app.get('/api/sources')
 def sources():
     with Session() as s:
-        return [{**asdict(source), **({'feed_health': feed_health(s, source)} if source.platform in FEED_PLATFORMS else {})}
+        rates = output_rates(s)
+        empty = {'count': 0, 'per_day': 0.0, 'days': OUTPUT_DAYS, 'observed_days': 0}
+        return [{**asdict(source), 'output_7d': rates.get(source.id, empty), **({'feed_health': feed_health(s, source)} if source.platform in FEED_PLATFORMS else {})}
                 for source in s.scalars(select(Source).order_by(Source.id))]
 
 from .tiers import TIER_PATTERN, feed_tier

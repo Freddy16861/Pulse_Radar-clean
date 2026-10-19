@@ -20,6 +20,8 @@ OPML（`opml.py`）：`POST /api/sources/rss_feeds/opml` `{"opml": "<文件内�
 
 按节奏判断断更（`cadence.py`，迁移 011，规则借鉴 AIHOT docs/sources.md"抓取频率"）：`feed_states.output_days` 存这个地址近 90 天的发布日（UTC 日期，去重），`last_entry_day` 存它列出的最新一条的日期（不限 90 天）。每次完整读取（200 且解析出条目）把这次列出的全部条目（不只 7 天窗口内的）的发布日并入并裁到 90 天，304 不改；与验证信息同一事务写入。output_days 为空（NULL，从未完整读取）的地址下次不带验证信息，保证升级后先完整读一次。判断：90 天内的发布日少于 4 个为 unknown（reason：not_read 从未完整读取、none_in_window 读过但窗口内没有、too_few_days 不足 4 天），否则相邻日期间隔的中位数为节奏，距最后一个发布日的天数超过 4 倍中位间隔为 stale（可能断更），其余 ok。unknown 不是故障，不影响来源状态；抓取间隔 min_interval_minutes 不参与判断。与 AIHOT 的差别：发布日取订阅源/网页列表本身列出的日期，而不是入库文章的发布/发现时间，所以没有"首次导入算一天"这一条。`GET /api/sources` 对 rss、youtube、reddit、web 来源附 `feed_health`：按当前配置的每个地址给 url、name、status、reason、days、last_day、silent_days、median_gap_days、last_entry_day、checked_at、changed_at。
 
+产出频率（只显示）：`GET /api/sources` 每个来源附 `output_7d` `{count, per_day, days: 7, observed_days}`。count 为这个来源在最近 7 天里第一次观测到的信号数（按 metric_snapshots 里每个来源、每个信号的最早 observed_at 计算，同一信号被别的来源先收到不影响它在这个来源的计数）；per_day = count ÷ min(7, 这个来源最早快照至今的天数，至少 1)；没有任何快照的来源为 0。借鉴 AIHOT 按近 7 天产出调整抓取频率的做法，但只显示，不修改 `min_interval_minutes`，也没有定时调整任务。
+
 Reddit：popular/all 单独一个订阅，其余子版合并成一个 `r/a+b+c` 订阅（limit=50），两次请求间隔 61 秒（匿名每分钟 1 次），429 时等一分钟重试一次。条目保持 hot 顺序，按订阅交替排名，同一帖子只取第一次出现。外链帖子的 URL 为被链接文章（Reddit 自身托管的图片/视频仍用讨论页），自述正文作为 summary；没有互动指标。
 
 X（`xapi`）：凭据优先取环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`，否则读 `PULSERADAR_TWITTER_CONFIG`（默认 `~/.agent-reach/config.yaml`）；缺失或失效为 auth_required。`x_trends` 调 1.1 trends/place（`config_json.woeid`），跳过推广项，URL 为 x.com 搜索页，有讨论量时附 `tweets`。`x_explore` 取 ExplorePage 里的 TimelineTrend：新闻故事 external_id 为 `story:<id>`、URL 为 x.com/i/trending/<id>，普通话题为小写名称与搜索页；"15K posts" 记为 `posts`，分类写入 byline。没有发布时间和 summary。

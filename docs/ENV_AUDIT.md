@@ -57,7 +57,7 @@
 | Reddit | www.reddit.com/r/{sub}/.rss | 免登录可读；`x-ratelimit-remaining` 显示匿名每分钟仅 1 次，第二个请求即 429；`r/a+b+c/.rss?limit=50` 一次返回 50 条多子版 hot 帖子 | 已接入：popular + 合并订阅，间隔 61 秒；.json 接口与经 Jina 读取均为 403 |
 | X 热榜 | 1.1 trends/place、GraphQL ExplorePage（twitter-cli 0.8.5，专用账号 Cookie） | trends/place 50 条（与 trends24.in 一致）；ExplorePage 9 条新闻式热点，含讨论量与分类；x.com 对无头 Chrome 的 HeadlessChrome UA 直接返回错误码 | 已接入官方接口，替换 trends24.in |
 | TikTok | 无头 Chrome 打开 /explore | 未登录可得探索页约 40 条（播放/赞/评论/分享），但按 IP 地区推荐（本机所在地区）；/tag、/search 未登录有登录墙；Creative Center 接口 no permission。登录后（扫码，2026-10-19）无头 Chrome 打开 /search/video?q=AI%20agent 与 /tag/ai 各一次，均立即弹出滑块验证码：`/api/search/item/full/`、`/api/challenge/item_list/` 返回 200 但响应体为空（`/api/challenge/detail/` 只有话题信息） | 已接入探索页（登录后仍按地区推荐）与"为你推荐"：登录后无头 Chrome 读 /foryou 滚动 10 次未弹验证码，得 14 条（36 秒）。账号主页 /@openai 同样立即弹滑块验证码。关键词搜索、话题页、账号主页不接入（不绕过验证码） |
-| Instagram / Facebook | 无头 Chrome 复用专用配置目录登录态 | Instagram 探索 21 条、Reels 16 条，含赞/评论；Facebook Reels 约 10 条，文案与互动数分在不同响应；均未触发验证。Playwright 打开的登录窗口带自动化标记，X/TikTok 提示"浏览器不安全"，需用普通 Chrome 窗口登录 | 已接入 |
+| Instagram / Facebook | 无头 Chrome 复用专用配置目录登录态 | Instagram 探索 21 条、Reels 16 条，含赞/评论；Facebook Reels 约 10 条，文案与互动数分在不同响应；均未触发验证。Playwright 打开的登录窗口带自动化标记，X/TikTok 提示"浏览器不安全"，需用普通 Chrome 窗口登录 | 已接入。账号主页（2026-10-19）：无头浏览器打开不弹验证码，帖子来自 /api/graphql 的 PolarisProfilePostsQuery（每页 12 条，含合作帖）；openai、chatgpt、nvidia、googledeepmind、runwayapp、microsoft 均有近期帖子，anthropicai、perplexity.ai、elevenlabsio、metaai 读不到帖子；6 个账号一次读取 68 秒，137 条中近 7 天 30 条 |
 
 端到端扫描（数据库副本）：Reddit 30 条、成功、约 64 秒，26 条有摘要，2 个事件与 HN 同一文章合并；X 30 条、成功、约 0.4 秒。
 

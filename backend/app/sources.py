@@ -379,9 +379,12 @@ async def fetch(source, limit=30, max_age_hours=48) -> Batch:
                 if failed_feeds:
                     warning = 'some_feeds_failed'
             elif adapter in ('xapi', 'browser'):
-                rows = await (social.read_x(source) if adapter == 'xapi' else social.read_browser(source))
+                if adapter == 'xapi':
+                    rows = await social.read_x(source)
+                    raw_count = len(rows)
+                else:
+                    rows, raw_count, warning = await social.read_browser(source, max_age_hours)
                 items = [Item(rank=i + 1, **{**row, 'url': canonical_url(row['url'])}) for i, row in enumerate(rows)]
-                raw_count = len(items)
             else:
                 raise ValueError('unknown_adapter')
         if not raw_count:

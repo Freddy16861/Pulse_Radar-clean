@@ -12,7 +12,7 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -266,16 +266,21 @@ def _chrome_version() -> str:
         return '130.0.0.0'
 
 
-async def capture(urls, markers, login_marker=None, scrolls=4, settle=8) -> list[str]:
-    """Open pages in the signed-in headless profile and return the matching API response bodies."""
+async def capture(urls, markers, login_marker=None, scrolls=4, settle=8, per_page=False):
+    """Open pages in the signed-in headless profile and return the matching API response bodies.
+
+    A marker matches the response URL or the GraphQL operation name (x-fb-friendly-name), since
+    Instagram sends every query to the same /api/graphql URL. per_page=True groups bodies by page URL.
+    """
     if not CHROME.exists():
         raise SocialError('browser_unavailable')
     from playwright.async_api import async_playwright, Error as PlaywrightError
-    bodies, pending = [], []
-    async def keep(response):
-        if any(marker in response.url for marker in markers):
+    pages, pending, state = {}, [], {'page': None}
+    async def keep(response, page_url):
+        operation = response.request.headers.get('x-fb-friendly-name', '')
+        if any(marker in response.url or marker in operation for marker in markers):
             try:
-                bodies.append(await response.text())
+                pages.setdefault(page_url, []).append(await response.text())
             except PlaywrightError:
                 pass
     async with _browser_lock:
@@ -290,8 +295,9 @@ async def capture(urls, markers, login_marker=None, scrolls=4, settle=8) -> list
                 raise SocialError('browser_busy')  # The profile is open in a login window (or Chrome failed to start).
             try:
                 page = context.pages[0] if context.pages else await context.new_page()
-                page.on('response', lambda response: pending.append(asyncio.ensure_future(keep(response))))
+                page.on('response', lambda response: pending.append(asyncio.ensure_future(keep(response, state['page']))))
                 for url in urls:
+                    state['page'] = url
                     await page.goto(url, wait_until='domcontentloaded', timeout=60_000)
                     await asyncio.sleep(settle)
                     if login_marker and login_marker in page.url:
@@ -308,9 +314,36 @@ async def capture(urls, markers, login_marker=None, scrolls=4, settle=8) -> list
                 raise SocialError('network_timeout')
             finally:
                 await context.close()
-    return bodies
+    return pages if per_page else [body for url in urls for body in pages.get(url, [])]
 
 
-async def read_browser(source) -> list[dict]:
+async def read_instagram_accounts(source, max_age_hours):
+    """Latest posts of the accounts in config_json.accounts. Like feeds, only posts inside the window count as news."""
+    urls = [f"https://www.instagram.com/{account['name']}/" for account in (source.config_json or {}).get('accounts', [])]
+    if not urls:
+        raise SocialError('no_feeds_configured')
+    # The profile grid arrives as PolarisProfilePosts* queries; suggested posts on the same page come from other queries.
+    pages = await capture(urls, ('PolarisProfilePosts',), 'instagram.com/accounts/login', scrolls=1, per_page=True)
+    rows, seen, empty = [], set(), 0
+    for url in urls:
+        found = parse_instagram(pages.get(url, []))
+        empty += not found
+        for row in found:
+            if row['external_id'] not in seen:
+                seen.add(row['external_id'])
+                rows.append(row)
+    if not rows:
+        raise SocialError('source_layout_changed')
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    # Nothing new inside the window is a valid empty result, as with feeds.
+    recent = sorted((row for row in rows if row.get('published_at') and row['published_at'] >= cutoff), key=lambda row: row['published_at'], reverse=True)
+    return recent, len(rows), 'some_accounts_failed' if empty else None
+
+
+async def read_browser(source, max_age_hours=168):
+    """Returns (rows, parsed_count, warning)."""
+    if source.id == 'instagram_accounts':
+        return await read_instagram_accounts(source, max_age_hours)
     urls, markers, parse, login_marker, scrolls = BROWSER_SOURCES[source.id]
-    return parse(await capture(urls, markers, login_marker, scrolls=scrolls))
+    rows = parse(await capture(urls, markers, login_marker, scrolls=scrolls))
+    return rows, len(rows), None

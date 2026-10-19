@@ -111,6 +111,22 @@ sources:
     url: https://www.instagram.com/explore/
     enabled: true
     min_interval_minutes: 120
+  # Specific accounts' latest posts (profile pages show no captcha); editable in Settings, at most 10.
+  - id: instagram_accounts
+    name: Instagram · 关注账号
+    platform: instagram
+    board: accounts
+    url: https://www.instagram.com/
+    enabled: true
+    min_interval_minutes: 120
+    config_json:
+      accounts:
+        - {name: openai}
+        - {name: chatgpt}
+        - {name: nvidia}
+        - {name: googledeepmind}
+        - {name: runwayapp}
+        - {name: microsoft}
   - id: facebook_reels
     name: Facebook · Reels
     platform: facebook

@@ -101,6 +101,9 @@ class Feed(BaseModel):
 class Subreddit(BaseModel):
     name: str = Field(pattern=r'^[A-Za-z0-9_]{2,21}$')
 
+class InstagramAccount(BaseModel):
+    name: str = Field(pattern=r'^[A-Za-z0-9._]{1,30}$')
+
 class SourcePatch(BaseModel):
     enabled: bool | None = None
     min_interval_minutes: int | None = Field(default=None, ge=30, le=1440)
@@ -108,6 +111,8 @@ class SourcePatch(BaseModel):
     feeds: list[Feed] | None = Field(default=None, max_length=50)
     # Combined into one r/a+b+c feed; a long mix lets the biggest subreddits crowd out the rest.
     subreddits: list[Subreddit] | None = Field(default=None, max_length=10)
+    # Each account is one page load in the shared headless browser (~15 s).
+    accounts: list[InstagramAccount] | None = Field(default=None, max_length=10)
 
 def public_feed_url(url):
     # Feeds are fetched directly by the backend: refuse local and private targets.
@@ -142,6 +147,10 @@ def source_patch(source_id: str, data: SourcePatch):
             if source.platform != 'reddit':
                 raise HTTPException(400, 'subreddits_not_supported')
             source.config_json = {**source.config_json, 'subreddits': [r.model_dump() for r in data.subreddits]}
+        if data.accounts is not None:
+            if source.id != 'instagram_accounts':
+                raise HTTPException(400, 'accounts_not_supported')
+            source.config_json = {**source.config_json, 'accounts': [{'name': a.name.lower()} for a in data.accounts]}
         for key, value in data.model_dump(exclude_none=True, include={'enabled', 'min_interval_minutes'}).items():
             setattr(source, key, value)
         return asdict(source)

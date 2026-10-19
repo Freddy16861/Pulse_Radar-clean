@@ -94,3 +94,42 @@ async def test_x_maps_client_errors_and_needs_credentials(monkeypatch, tmp_path)
     monkeypatch.delenv('TWITTER_AUTH_TOKEN')
     monkeypatch.setenv('PULSERADAR_TWITTER_CONFIG', str(tmp_path / 'missing.yaml'))
     assert (await fetch(source('x_trends', 'x'))).error_code == 'auth_required'
+
+async def test_instagram_accounts_keep_recent_profile_posts(monkeypatch):
+    from datetime import datetime, timezone
+    profile = text('instagram_profile.json')
+    calls = []
+    async def fake_capture(urls, markers, login_marker=None, scrolls=4, per_page=False, **kw):
+        calls.append((urls, markers, per_page))
+        return {urls[0]: [profile]}  # the second account returned nothing (typo or private)
+    monkeypatch.setattr(social, 'capture', fake_capture)
+    src = source('instagram_accounts', 'instagram', {'accounts': [{'name': 'openai'}, {'name': 'not.an.account'}]})
+    # Window wide enough for every fixture post: newest first, deduped, warning for the empty account.
+    batch = await fetch(src, 30, 24 * 365 * 10)
+    assert calls[0] == (['https://www.instagram.com/openai/', 'https://www.instagram.com/not.an.account/'], ('PolarisProfilePosts',), True)
+    assert batch.status == 'partial' and batch.warning == 'some_accounts_failed' and len(batch.items) == 4
+    times = [i.published_at for i in batch.items]
+    assert times == sorted(times, reverse=True) and {i.byline for i in batch.items} == {'@openai', '@chatgpt'}
+    # Only posts inside the window are news; an account with nothing new is a valid empty result.
+    newest = datetime.fromisoformat(times[0])
+    hours = (datetime.now(timezone.utc) - newest).total_seconds() / 3600
+    batch = await fetch(src, 30, int(hours) + 1)
+    assert [i.published_at for i in batch.items] == times[:1]
+    batch = await fetch(src, 30, 0)
+    assert batch.items == [] and batch.raw_count == 4 and batch.error_code is None
+    async def nothing(*a, **kw):
+        return {}
+    monkeypatch.setattr(social, 'capture', nothing)
+    assert (await fetch(src)).error_code == 'source_layout_changed'
+    assert (await fetch(source('instagram_accounts', 'instagram', {'accounts': []}))).error_code == 'no_feeds_configured'
+
+def test_instagram_accounts_are_seeded_and_validated(client):
+    from app.db import Session
+    from app.models import Source
+    with Session() as s:
+        assert [a['name'] for a in s.get(Source, 'instagram_accounts').config_json['accounts']][:2] == ['openai', 'chatgpt']
+    saved = client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': 'OpenAI'}, {'name': 'perplexity.ai'}]})
+    assert saved.status_code == 200 and saved.json()['config_json']['accounts'] == [{'name': 'openai'}, {'name': 'perplexity.ai'}]
+    assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': '../x'}]}).status_code == 422
+    assert client.patch('/api/sources/instagram_accounts', json={'accounts': [{'name': f'a{i}'} for i in range(11)]}).status_code == 422
+    assert client.patch('/api/sources/instagram_explore', json={'accounts': []}).status_code == 400

@@ -1,5 +1,4 @@
 import asyncio
-import ipaddress
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
 import json
@@ -124,18 +123,25 @@ class SourcePatch(BaseModel):
 
 def public_feed_url(url):
     # Feeds are fetched directly by the backend: refuse local and private targets.
-    host = urlsplit(url).hostname or ''
+    from .sources import public_url
     try:
-        address = ipaddress.ip_address(host)
-        if not address.is_global:
-            raise HTTPException(400, 'feed_url_not_public')
-    except ValueError:
-        if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal')) or '.' not in host:
-            raise HTTPException(400, 'feed_url_not_public')
+        return public_url(url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+class PreviewInput(BaseModel):
+    kind: str = Field(pattern='^(rss)$')
+    url: str = Field(pattern=r'^https://', max_length=500)
+
+@app.post('/api/sources/preview')
+async def source_preview(data: PreviewInput):
+    """Fetch one feed once and show what a scan would get; nothing is stored. Private addresses are refused, redirects included."""
+    from .sources import preview, UpstreamError
+    url = public_feed_url(data.url)
     try:
-        return canonical_url(url)
-    except ValueError:
-        raise HTTPException(400, 'invalid_feed_url')
+        return await preview(data.kind, url, CONFIG['scanning']['max_age_hours'])
+    except UpstreamError as exc:
+        raise HTTPException(400 if exc.code == 'feed_url_not_public' else 502, exc.code)
 
 @app.patch('/api/sources/{source_id}')
 def source_patch(source_id: str, data: SourcePatch):

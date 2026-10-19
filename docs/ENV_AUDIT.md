@@ -54,6 +54,8 @@
 
 直接请求 7 个 RSS：DeepMind（`"FkT1fg"`）、Hugging Face（弱 ETag `W/"3f6f6-…"`）、量子位带 ETag，回传 If-None-Match 后都返回 304、0 字节；OpenAI、Google AI、少数派、IT之家既无 ETag 也无 Last-Modified；YouTube 频道订阅与 Reddit RSS 也都没有。数据库副本上连续扫描 rss_feeds 两次：第一次 7 个地址全部 200，第二次 3 个 304、4 个 200，两次 run 都是 success、来源无错误。
 
+预览接口实测（数据库副本，真实网络）：simonwillison.net Atom 30 条（近 7 天 19 条，展示前 20 条）、量子位 10 条；anthropic.com/news 是网页不是订阅，返回 source_layout_changed；`https://127.0.0.1/rss` 与解析到 127.0.0.1 的 `localtest.me` 均被拒绝（feed_url_not_public）。
+
 ### 国内平台实测（2026-10-19）
 
 | 来源 | 入口 | 结果 | 处理 |

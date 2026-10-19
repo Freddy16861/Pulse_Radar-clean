@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
+import ipaddress
 from itertools import zip_longest
 import re
 import time
@@ -29,6 +30,38 @@ def canonical_url(url: str) -> str:
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not k.lower().startswith('utm_') and k.lower() not in TRACKING]
     # Preserve scheme, path case, meaningful query parameters and query order.
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or '/', urlencode(query), ''))
+
+def public_host(host: str) -> None:
+    """Feeds and lists are fetched by this machine: refuse loopback, private and local-only names. Raises ValueError."""
+    host = (host or '').strip('[]').split('%')[0].lower()
+    try:
+        if not ipaddress.ip_address(host).is_global:
+            raise ValueError('feed_url_not_public')
+    except ValueError as exc:
+        if str(exc) == 'feed_url_not_public' or host == 'localhost' or host.endswith(('.localhost', '.local', '.internal')) or '.' not in host:
+            raise ValueError('feed_url_not_public')
+
+def public_url(url: str) -> str:
+    """A user-supplied feed or list address, canonical, on a public host. Raises ValueError (feed_url_not_public / invalid_feed_url)."""
+    public_host(urlsplit(url).hostname or '')
+    try:
+        return canonical_url(url)
+    except ValueError:
+        raise ValueError('invalid_feed_url')
+
+async def resolve(host: str, port: int) -> list[str]:
+    return [info[4][0] for info in await asyncio.get_running_loop().getaddrinfo(host, port)]
+
+async def resolved_public(request) -> None:
+    """httpx request hook for user-supplied addresses: every hop, redirects included, must resolve to public addresses only."""
+    try:
+        public_host(request.url.host)
+        if any(not ipaddress.ip_address(address.split('%')[0]).is_global for address in await resolve(request.url.host, request.url.port or 443)):
+            raise ValueError('feed_url_not_public')
+    except ValueError:
+        raise UpstreamError('feed_url_not_public')
+    except OSError:
+        raise UpstreamError('source_unavailable')  # the name does not resolve
 
 @dataclass
 class Item:
@@ -528,3 +561,34 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
     status = 'failed' if error else 'partial' if warning else 'success'
     return Batch(source.id, source.board, stamp, items[:limit] if not error else [], status, error, raw_count, PARSER_VERSIONS.get(adapter, PARSER_VERSION), round((time.monotonic()-start)*1000), None, warning,
                  validators=read.validators if read and not error else {}, unchanged=read.unchanged if read else 0)
+
+PREVIEW_ITEMS = 20
+
+def feed_title(text: str) -> str | None:
+    root = ElementTree.fromstring(text)
+    return (root.findtext(ATOM + 'title') or root.findtext('channel/title') or '').strip() or None
+
+async def preview(kind: str, url: str, max_age_hours: int) -> dict:
+    """Read one feed (or web list) once, store nothing: what a scan would get from it (先预览再添加, after AIHOT).
+
+    The address is user-supplied, so every hop must resolve to public addresses (resolved_public).
+    Raises UpstreamError with the same codes a scan reports.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=BROWSER_HEADERS, event_hooks={'request': [resolved_public]}) as client:
+            response = await get(client, url)
+            entries, title = parse_feed('rss', response.text), feed_title(response.text)
+    except httpx.TimeoutException:
+        raise UpstreamError('network_timeout')
+    except httpx.HTTPError:
+        raise UpstreamError('source_unavailable')
+    except (ValueError, ElementTree.ParseError):
+        raise UpstreamError('parse_failed')
+    if not entries:
+        raise UpstreamError('source_layout_changed')
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    in_window = lambda item: bool(item.published_at and item.published_at >= cutoff)
+    return {'kind': kind, 'url': url, 'final_url': str(response.url), 'title': title, 'total': len(entries),
+            'recent': sum(1 for item in entries if in_window(item)), 'window_hours': max_age_hours,
+            'items': [{'title': item.title, 'url': item.url, 'published_at': item.published_at, 'summary': item.summary,
+                       'byline': item.byline, 'in_window': in_window(item)} for item in entries[:PREVIEW_ITEMS]]}

@@ -128,3 +128,59 @@ async def test_scan_saves_validators_with_the_ingest_and_304_keeps_the_source_he
         assert s.get(Task, task_id).status == 'succeeded' and run.status == 'success' and run.count == 0
         assert source.last_error is None and source.consecutive_failures == 0
         assert state.checked_at > first_changed and state.changed_at == first_changed
+
+def public_dns(monkeypatch, table=None):
+    """Answer DNS from a table instead of the network; unknown names get a public address."""
+    async def resolve(host, port):
+        return (table or {}).get(host, ['93.184.215.14'])
+    monkeypatch.setattr(sources, 'resolve', resolve)
+
+def test_preview_shows_what_a_scan_would_get_and_stores_nothing(client, monkeypatch):
+    public_dns(monkeypatch)
+    mock(monkeypatch, lambda request: httpx.Response(200, text=recent_rss()))
+    from app.models import Signal
+    response = client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'https://deepmind.google/blog/rss.xml'})
+    data = response.json()
+    assert response.status_code == 200 and data['total'] == 2 and data['recent'] == 2 and data['title'] == 'Google DeepMind News'
+    first = data['items'][0]
+    assert first['title'].startswith('Accelerating the search') and first['url'] == 'https://deepmind.google/blog/accelerating-antimicrobial-discovery/'
+    assert first['published_at'] and first['summary'] and first['in_window']
+    with Session() as s:
+        assert s.scalar(select(Signal).limit(1)) is None and s.scalar(select(FeedState).limit(1)) is None
+
+def test_preview_lists_twenty_and_marks_old_entries(client, monkeypatch):
+    public_dns(monkeypatch)
+    xml = recent_rss()
+    item = xml[xml.index('<item>'):xml.index('</item>') + 7]
+    old = item.replace('accelerating-antimicrobial-discovery', 'old-{}')
+    old = old[:old.index('<pubDate>')] + '<pubDate>Mon, 01 Jun 2026 08:00:00 +0000</pubDate>' + old[old.index('</pubDate>') + 10:]
+    many = xml.replace('</channel>', ''.join(old.replace('{}', str(i)) for i in range(25)) + '</channel>')
+    mock(monkeypatch, lambda request: httpx.Response(200, text=many))
+    data = client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'https://deepmind.google/blog/rss.xml'}).json()
+    assert data['total'] == 27 and data['recent'] == 2 and len(data['items']) == 20
+    assert [i['in_window'] for i in data['items'][:3]] == [True, True, False]
+
+def test_preview_refuses_private_addresses_even_behind_dns_or_redirects(client, monkeypatch):
+    for url in ('https://127.0.0.1/feed', 'https://localhost/feed', 'https://intranet/feed', 'https://printer.local/rss', 'https://[::1]/rss', 'https://10.0.0.8/rss'):
+        response = client.post('/api/sources/preview', json={'kind': 'rss', 'url': url})
+        assert response.status_code == 400 and response.json()['error_code'] == 'feed_url_not_public', url
+    assert client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'http://example.com/rss'}).status_code == 422
+    # A public-looking name that resolves to a private address, and a redirect into the LAN.
+    public_dns(monkeypatch, {'rebind.example': ['192.168.1.5'], 'lan.example': ['10.1.2.3']})
+    seen = []
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(302, headers={'location': 'https://lan.example/admin'}) if request.url.host == 'hop.example' else httpx.Response(200, text=recent_rss())
+    mock(monkeypatch, handler)
+    for url in ('https://rebind.example/rss', 'https://hop.example/rss'):
+        response = client.post('/api/sources/preview', json={'kind': 'rss', 'url': url})
+        assert response.status_code == 400 and response.json()['error_code'] == 'feed_url_not_public', url
+    assert seen == ['hop.example']  # nothing was sent to the private hosts
+
+def test_preview_reports_scan_errors(client, monkeypatch):
+    public_dns(monkeypatch)
+    mock(monkeypatch, lambda request: httpx.Response(200, text='<html><body>no feed here</body></html>'))
+    response = client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'https://www.anthropic.com/news'})
+    assert response.status_code == 502 and response.json()['error_code'] in ('parse_failed', 'source_layout_changed')
+    mock(monkeypatch, lambda request: httpx.Response(404))
+    assert client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'https://www.anthropic.com/rss.xml'}).json()['error_code'] == 'source_unavailable'

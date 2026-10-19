@@ -64,6 +64,10 @@ https://www.anthropic.com/news 直接请求返回 200、约 430 KB 服务端渲�
 
 用公开的 hn-popular-blogs-2025.opml（92 个订阅，gist emschwartz/e6d2bf86…）在数据库副本上导入：先 dry_run，再正式导入，原有 7 个之外新增 43 个到 50 个上限，2 个 http 地址（antirez.com、aaronsw.com）不导入，其余 47 个列为超过上限；再导入一次新增 0、已订阅 43。导出得到 50 个 outline，等级在 category 里，能被同一个导入器读回。
 
+### 按节奏判断断更实测（2026-10-19）
+
+数据库副本扫描两次 rss_feeds（第二次 3 个 304，发布日保留）：OpenAI 58 个发布日、中位间隔 1 天；DeepMind 23 天、5 天；Google AI 13 天、4 天；Hugging Face 34 天、2 天；少数派 4 天、1 天，均正常；量子位与 IT之家的订阅只列最近两天的文章，节奏未知。Anthropic News 网页列表 7 个发布日、中位 2.5 天，正常。导入 hn-popular-blogs 的 50 个订阅后：33 正常、2 可能断更（dwarkesh.com 中位 4 天、静默 18 天；dynomight.net 中位 6 天、静默 25 天）、15 未知（如 susam.net 最近一篇在 5 月，近 90 天没有；rachelbythebay.com 连接超时，未读到）。同日 3 个 YouTube 频道订阅返回 404（上游问题，其余时段可读），显示为未读到。
+
 ### 国内平台实测（2026-10-19）
 
 | 来源 | 入口 | 结果 | 处理 |

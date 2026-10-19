@@ -84,10 +84,30 @@ def health():
         s.execute(text('SELECT 1'))
     return {'status': 'ok', 'database': 'ok', 'timezone': CONFIG['app']['timezone'], 'version': '0.1.0', 'scheduler_enabled': CONFIG['scheduler']['enabled']}
 
+FEED_PLATFORMS = ('rss', 'youtube', 'reddit', 'web')
+
+def feed_health(s, source):
+    """Each configured feed of a feed source with its update rhythm (cadence.py): ok, stale (可能断更) or unknown."""
+    from .cadence import judge
+    from .models import FeedState
+    from .sources import feed_urls
+    config = source.config_json or {}
+    names = {f['url']: f.get('name') for f in config.get('feeds', []) + config.get('lists', [])}
+    names.update({f"https://www.youtube.com/feeds/videos.xml?channel_id={c['id']}": c.get('name') for c in config.get('channels', [])})
+    states = {row.url: row for row in s.scalars(select(FeedState).where(FeedState.source_id == source.id))}
+    rows = []
+    for url in feed_urls(source):
+        state = states.get(url)
+        rows.append({'url': url, 'name': names.get(url) or '', 'checked_at': state.checked_at if state else None,
+                     'changed_at': state.changed_at if state else None, 'last_entry_day': state.last_entry_day if state else None,
+                     **judge(state.output_days if state else None)})
+    return rows
+
 @app.get('/api/sources')
 def sources():
     with Session() as s:
-        return [asdict(source) for source in s.scalars(select(Source).order_by(Source.id))]
+        return [{**asdict(source), **({'feed_health': feed_health(s, source)} if source.platform in FEED_PLATFORMS else {})}
+                for source in s.scalars(select(Source).order_by(Source.id))]
 
 from .tiers import TIER_PATTERN, feed_tier
 # A feed, channel or account can be official (T1/T1_5) or not (T2); hot lists are whole sources.

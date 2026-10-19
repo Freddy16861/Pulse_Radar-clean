@@ -9,6 +9,7 @@ from .models import Source, FetchRun, FeedState, Signal, Snapshot, Event, EventS
 from .sources import fetch, enrich, date_items, ENRICHED_PLATFORMS, DATED_PLATFORMS
 from .settings import ROOT, CONFIG, DATA
 from .tiers import best_tier
+from .cadence import merge as merge_days
 
 ACTIVE = ('queued', 'running', 'cancelling', 'retry_wait')
 TERMINAL = ('succeeded', 'partial', 'failed', 'cancelled', 'interrupted')
@@ -111,6 +112,9 @@ def save_validators(session, source_id, batch):
         row.checked_at = batch.fetched_at
         if validator.get('changed'):
             row.changed_at = batch.fetched_at
+        if 'days' in validator:
+            row.output_days = merge_days(row.output_days, validator['days'])
+            row.last_entry_day = max(filter(None, [row.last_entry_day, validator.get('latest')]), default=None)
         session.add(row)
 
 async def execute_scan(task_id):
@@ -130,8 +134,9 @@ async def execute_scan(task_id):
                 s.flush()
                 run_id = run.id
                 emit(s, task_id, 'source_started', {'source_id': source_id})
+                # A feed whose publication days were never recorded is read in full once (no validators), so a 304 cannot hide its rhythm.
                 validators = {row.url: {'etag': row.etag, 'last_modified': row.last_modified, 'response_url': row.response_url, 'config_hash': row.config_hash}
-                              for row in s.scalars(select(FeedState).where(FeedState.source_id == source_id))}
+                              for row in s.scalars(select(FeedState).where(FeedState.source_id == source_id, FeedState.output_days.is_not(None)))}
             limits = (CONFIG['scanning']['max_items_per_source'], CONFIG['scanning']['max_age_hours'])
             batch = await fetch(source, *limits, validators=validators)
             if batch.error_code in ('network_timeout','rate_limited'):

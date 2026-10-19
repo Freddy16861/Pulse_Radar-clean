@@ -246,3 +246,7 @@ class FeedState(Base):
     checked_at: Mapped[str] = mapped_column(default=now)
     # Last read that returned content (200), as opposed to 304.
     changed_at: Mapped[str | None]
+    # UTC days (YYYY-MM-DD) the feed's entries were published on, last 90 days (cadence.py); null until a full read.
+    output_days: Mapped[list | None] = mapped_column(JSON)
+    # Newest publication day the feed lists, of any age: tells "quiet for months" from "never read".
+    last_entry_day: Mapped[str | None]

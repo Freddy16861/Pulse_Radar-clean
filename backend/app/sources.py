@@ -22,6 +22,7 @@ import json
 from soupsieve import SelectorSyntaxError
 from . import social
 from .social import SocialError
+from .cadence import output_days
 from .tiers import feed_tier
 
 PARSER_VERSION = 'jina-markdown-v1'
@@ -590,7 +591,9 @@ async def read_feeds(client, source, max_age_hours, validators=None) -> FeedRead
                 for item in parsed:
                     item.tier = tiers.get(url)
                 if parsed:
-                    fresh_validators[url] = validator
+                    # The dated history the feed lists, for judging its own rhythm (cadence.py).
+                    dated = [item.published_at[:10] for item in parsed if item.published_at]
+                    fresh_validators[url] = {**validator, 'days': output_days(parsed), 'latest': max(dated) if dated else None}
                 return parsed, None if parsed else 'source_layout_changed'
             except UpstreamError as exc:
                 return [], exc.code

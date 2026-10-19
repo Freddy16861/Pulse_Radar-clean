@@ -109,6 +109,8 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 `GET /api/insights?days=N` 只读已存数据，不调用模型。时间按从现在倒推的 24 小时窗口划分（0 为最近 24 小时），不随午夜清零。升温榜统计最近窗口里提到某名称的不同事件数，与之前有数据的窗口日均比较；没有历史时不给倍数。名称来自 digest 的 `entities`（`DIGEST_VERSION` 变化会让 7 天内线索重新加工一次），按去空格、连字符、点后的小写形式合并。增速用同一信号最近两次快照（36 小时内、间隔至少 15 分钟）的主要指标差除以小时数，再除以该平台当前中位速度来跨平台排序，每平台最多 3 条。长线话题为出现在 2 个及以上窗口的事件。选题进度以当前反馈状态、研究报告和创意稿推导。
 
+看板用到的附加字段：`day_labels`（与 `data_days` 一一对应，按时区写成窗口结束日 `MM/DD`）；`volume`（每个平台每个窗口出现的不同事件数 `counts` 与范围内合计 `total`，按合计降序）；`daily_events`（每个窗口的不同事件数）；`resonance.matrix`（升温与共振名称前 6 个 × 其出现平台，值为最近窗口里提到该名称且出现在该平台的事件数）；`long_running[].presence`（按 `data_days` 的 0/1 在榜标记）；`latest`（范围内最新发现的 12 条，排除已忽略）；`status.events_prev_window`（上一个同长度范围的不同事件数，用于"较上期"）。
+
 ## 研究可信度
 
 研究 JSON 对照 Pydantic Schema 校验，event_id 必须一致，关键断言必须附来源，所有引证 URL 必须属于本次成功读取集合。事实状态为 verified、reported、disputed、unverified、false。结构校验和来源可追溯不等于独立事实查证，UI 保留证据不足提示和原始链接。

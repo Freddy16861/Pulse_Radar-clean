@@ -8,8 +8,9 @@ picture doesn't reset at midnight. Window keys are 0 for the newest and negative
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
+from zoneinfo import ZoneInfo
 import re
-from sqlalchemy import select
+from sqlalchemy import func, select
 from .models import Brief, Event, EventSignal, Feedback, Idea, Report, Signal, Snapshot, Source, Task
 from .settings import CONFIG
 
@@ -46,17 +47,22 @@ def build(s, days=7):
                      .join(Signal, Signal.id == EventSignal.signal_id).join(Snapshot, Snapshot.signal_id == Signal.id)
                      .where(Snapshot.observed_at >= cutoff).order_by(Snapshot.observed_at)).all()
     event_days, event_platforms, signal_event, series, publishers = defaultdict(set), defaultdict(set), {}, defaultdict(list), defaultdict(set)
+    platform_days = defaultdict(lambda: defaultdict(set))
     for event_id, signal_id, platform, observed, metrics, byline in rows:
         if byline:
             publishers[event_id].add(entity_key(byline))
         event_days[event_id].add(local_day(observed))
         event_platforms[event_id].add(platform)
+        platform_days[platform][local_day(observed)].add(event_id)
         signal_event[signal_id] = (event_id, platform)
         series[signal_id].append((observed, metrics or {}))
     events = {e.id: e for e in s.scalars(select(Event).where(Event.id.in_(list(event_days))))} if event_days else {}
     data_days = sorted({d for ds in event_days.values() for d in ds})
     ref_day = data_days[-1] if data_days else None
     prior_days = data_days[:-1]
+    tz = ZoneInfo(CONFIG['app']['timezone'])
+    # Each rolling day is labelled by the local date its 24-hour window ends on.
+    day_labels = [(now + timedelta(days=d)).astimezone(tz).strftime('%m/%d') for d in data_days]
 
     # 1. Rising entities: distinct events mentioning a name on the latest day vs the daily average before it.
     mentions, spellings, platforms_today = defaultdict(lambda: defaultdict(set)), defaultdict(Counter), defaultdict(set)
@@ -140,10 +146,24 @@ def build(s, days=7):
                 resonance_topics.append({'title': topic['title'], 'platforms': platforms, 'lead_event_id': topic.get('lead_event_id'), 'event_count': len(topic['event_ids'])})
     resonance_entities = sorted(({'key': k, 'name': spellings[k].most_common(1)[0][0], 'platforms': sorted(p), 'count': len(mentions[k].get(ref_day, ()))}
                                  for k, p in platforms_today.items() if len(p) >= 2), key=lambda e: (len(e['platforms']), e['count']), reverse=True)[:8]
+    # Names x platforms grid for the heatmap: today's events naming each entity, split by the platforms they were seen on.
+    matrix_keys = list(dict.fromkeys([r['key'] for r in rising] + [e['key'] for e in resonance_entities]))[:6]
+    matrix_platforms = sorted({p for k in matrix_keys for p in platforms_today[k]})
+    matrix = {'platforms': matrix_platforms,
+              'rows': [{'key': k, 'name': spellings[k].most_common(1)[0][0],
+                        'counts': [sum(1 for i in mentions[k].get(ref_day, ()) if p in event_platforms[i]) for p in matrix_platforms]} for k in matrix_keys]}
 
     # 4. Long-running: on a board on two or more distinct days.
     lasting = sorted((e for e in events.values() if len(event_days[e.id]) >= 2), key=lambda e: (len(event_days[e.id]), relevance_of(e)), reverse=True)[:8]
-    long_running = [brief_item(e, days=len(event_days[e.id]), platforms=sorted(event_platforms[e.id]), first_seen_at=e.first_seen_at) for e in lasting]
+    long_running = [brief_item(e, days=len(event_days[e.id]), platforms=sorted(event_platforms[e.id]), first_seen_at=e.first_seen_at,
+                               presence=[int(d in event_days[e.id]) for d in data_days]) for e in lasting]
+
+    # 4b. Volume: distinct events seen per platform per day, for the stacked trend and the platform share.
+    volume = sorted(({'platform': p, 'counts': [len(by_day.get(d, ())) for d in data_days], 'total': len(set().union(*by_day.values()))}
+                     for p, by_day in platform_days.items()), key=lambda v: v['total'], reverse=True)
+    daily_events = [sum(1 for ds in event_days.values() if d in ds) for d in data_days]
+    latest = [brief_item(e, platforms=sorted(event_platforms[e.id]), first_seen_at=e.first_seen_at)
+              for e in sorted(events.values(), key=lambda e: e.first_seen_at or '', reverse=True) if e.id not in ignored_ids][:12]
 
     # 5. My pipeline: where saved and worked-on topics stand.
     feedback = {f.event_id: f for f in s.scalars(select(Feedback))}
@@ -163,16 +183,19 @@ def build(s, days=7):
     # Operational status, kept to one line in the UI.
     sources = s.scalars(select(Source).where(Source.enabled == True)).all()
     last_scan = s.scalar(select(Task.finished_at).where(Task.task_type == 'scan', Task.status.in_(('succeeded', 'partial'))).order_by(Task.finished_at.desc()).limit(1))
+    prev_cutoff = (now - timedelta(days=2 * days)).isoformat()
+    events_prev = s.scalar(select(func.count(func.distinct(EventSignal.event_id))).join(Snapshot, Snapshot.signal_id == EventSignal.signal_id)
+                           .where(Snapshot.observed_at >= prev_cutoff, Snapshot.observed_at < cutoff))
     failed = s.scalars(select(Task.id).where(Task.status == 'failed', Task.created_at >= (now - timedelta(hours=24)).isoformat())).all()
     status = {'sources_enabled': len(sources), 'sources_healthy': sum(1 for x in sources if x.last_success_at and not x.last_error),
               'last_scan_at': last_scan, 'last_brief_at': latest_brief.created_at if latest_brief else None,
-              'failed_tasks_24h': len(failed), 'events_in_window': len(events), 'digested': sum(1 for e in events.values() if e.insight_json)}
+              'failed_tasks_24h': len(failed), 'events_in_window': len(events), 'events_prev_window': events_prev or 0, 'digested': sum(1 for e in events.values() if e.insight_json)}
 
     return {'days': days, 'timezone': CONFIG['app']['timezone'], 'ref_day': ref_day,
-            'history_days': len(data_days), 'data_days': data_days,
+            'history_days': len(data_days), 'data_days': data_days, 'day_labels': day_labels,
             'entities_ready': any((e.insight_json or {}).get('entities') for e in events.values()),
-            'rising': rising, 'momentum': momentum, 'hot': hot, 'resonance': {'topics': resonance_topics, 'entities': resonance_entities},
-            'long_running': long_running, 'pipeline': pipeline, 'status': status}
+            'rising': rising, 'momentum': momentum, 'hot': hot, 'resonance': {'topics': resonance_topics, 'entities': resonance_entities, 'matrix': matrix},
+            'long_running': long_running, 'volume': volume, 'daily_events': daily_events, 'latest': latest, 'pipeline': pipeline, 'status': status}
 
 def events_with_entity(s, key):
     return [e.id for e in s.scalars(select(Event).where(Event.insight_json.is_not(None)))

@@ -92,3 +92,18 @@ def test_publisher_naming_itself_is_not_a_trend():
             signal.byline = 'OpenAI News'
     rising = {r['key'] for r in build()['rising']}
     assert 'openai' not in rising and 'codex' in rising
+
+
+def test_dashboard_series_volume_matrix_and_presence():
+    ids = seed([('hackernews', ['DeepSeek'], [(30, {'points': 1}), (1, {'points': 2})]),
+                ('github', ['DeepSeek'], [(1, {'stars': 1})]),
+                ('github', ['Qwen'], [(30, {'stars': 1})])])
+    data = build()
+    assert len(data['day_labels']) == len(data['data_days']) == 2 and all(len(l) == 5 for l in data['day_labels'])
+    volume = {v['platform']: v for v in data['volume']}
+    assert volume['hackernews']['counts'] == [1, 1] and volume['github']['counts'] == [1, 1] and volume['github']['total'] == 2
+    assert data['daily_events'] == [2, 2] and data['status']['events_prev_window'] == 0
+    matrix = data['resonance']['matrix']
+    assert matrix['platforms'] == ['github', 'hackernews'] and matrix['rows'][0]['key'] == 'deepseek' and matrix['rows'][0]['counts'] == [1, 1]
+    assert data['long_running'][0]['id'] == ids[0] and data['long_running'][0]['presence'] == [1, 1]
+    assert {e['id'] for e in data['latest']} == set(ids) and data['latest'][0]['platforms']

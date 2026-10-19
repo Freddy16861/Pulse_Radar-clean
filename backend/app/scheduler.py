@@ -53,6 +53,14 @@ def daily_backup():
     state['last_backup_at']=datetime.now(timezone.utc).isoformat()
     write_ledger(state)
 
+def daily_editions():
+    # Rule-based daily report (no model): the current edition after 08:00, plus missed ones after downtime.
+    from .daily import ensure
+    try:
+        ensure()
+    except Exception:
+        pass  # Retried by the next half-hourly check; never takes the scheduler down.
+
 def start_scheduler():
     if not CONFIG['scheduler']['enabled']:return None
     tz=ZoneInfo(CONFIG['app']['timezone'])
@@ -63,6 +71,7 @@ def start_scheduler():
         hour,minute=map(int,time.split(':'))
         scheduler.add_job(current_slot,CronTrigger(hour=hour,minute=minute,timezone=tz),args=[time],id='scan-'+time,max_instances=1,coalesce=True,misfire_grace_time=3600)
     scheduler.add_job(daily_backup,CronTrigger(hour=19,minute=0,timezone=tz),id='daily-backup',max_instances=1,coalesce=True,misfire_grace_time=3600)
+    scheduler.add_job(daily_editions,CronTrigger(minute='5,35',timezone=tz),id='daily-report',max_instances=1,coalesce=True,misfire_grace_time=1800)
     current=datetime.now(tz)
     due=[time for time in CONFIG['scheduler']['daily_scans'] if time<=current.strftime('%H:%M')]
     if due:
@@ -71,5 +80,6 @@ def start_scheduler():
     state=read_ledger()
     if not state['last_backup_at'] or state['last_backup_at'][:10]!=datetime.now(timezone.utc).date().isoformat():
         daily_backup()
+    daily_editions()
     scheduler.start()
     return scheduler

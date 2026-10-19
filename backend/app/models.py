@@ -216,3 +216,14 @@ class EventRelation(Base):
     prompt_version: Mapped[str]
     task_id: Mapped[str | None] = mapped_column(ForeignKey('task_runs.id'))
     created_at: Mapped[str] = mapped_column(default=now)
+
+class DailyReport(Base):
+    """A rule-based daily edition (daily.py), one per local edition date; written once, never rewritten."""
+    __tablename__ = 'daily_reports'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    edition_date: Mapped[str] = mapped_column(unique=True)
+    window_start: Mapped[str]
+    window_end: Mapped[str]
+    created_at: Mapped[str] = mapped_column(default=now)
+    rule_version: Mapped[str]
+    content_json: Mapped[dict] = mapped_column(JSON)

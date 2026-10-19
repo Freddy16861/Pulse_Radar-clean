@@ -545,6 +545,29 @@ def brief_detail(brief_id: str):
                 'candidate_count': content.get('candidate_count', 0), 'platforms': content.get('platforms', []), 'window_hours': content.get('window_hours'),
                 'topics': topics, 'others': others}
 
+@app.get('/api/daily')
+def daily_list(limit: int = Query(14, ge=1, le=60)):
+    from .models import DailyReport
+    with Session() as s:
+        return [{'edition_date': d.edition_date, 'created_at': d.created_at, 'items': len(d.content_json.get('items', [])), 'flash': len(d.content_json.get('flash', []))}
+                for d in s.scalars(select(DailyReport).order_by(DailyReport.edition_date.desc()).limit(limit))]
+
+@app.post('/api/daily')
+def daily_now():
+    """Write any due edition now (the scheduler also checks every half hour). Editions already written are not rewritten."""
+    from .daily import ensure
+    return {'written': ensure()}
+
+@app.get('/api/daily/{edition}')
+def daily_detail(edition: str):
+    # 'latest' is the newest edition; entries keep the titles and links they had when the edition was written.
+    from .models import DailyReport
+    with Session() as s:
+        report = s.scalar(select(DailyReport).order_by(DailyReport.edition_date.desc()).limit(1)) if edition == 'latest' else s.scalar(select(DailyReport).where(DailyReport.edition_date == edition))
+        if not report:
+            raise HTTPException(404, 'daily_not_found')
+        return {**report.content_json, 'id': report.id, 'created_at': report.created_at}
+
 @app.get('/api/categories')
 def categories(held: bool = False):
     from .digest import CATEGORIES

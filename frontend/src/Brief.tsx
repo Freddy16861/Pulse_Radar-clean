@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Bookmark, Flame, RefreshCw, Sparkles } from 'lucide-react'
 import { metricText } from './signals'
+import { Daily } from './Daily'
 
 type BriefSignal = { id: string; platform: string; title: string; canonical_url: string; byline: string | null; metrics?: Record<string, number> }
 type BriefEvent = { id: string; title: string; platforms: string[]; signals: BriefSignal[]; feedback: { action: string }[]; insight_json: { title_zh: string; what: string } | null }
@@ -23,17 +24,25 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
   const [brief, setBrief] = useState<BriefData | null>(null)
   const [missing, setMissing] = useState(false)
   const [category, setCategory] = useState('')
+  // AI brief or the rule-based daily report; without an AI brief (the model unavailable) the daily report shows first.
+  const [mode, setMode] = useState<'ai' | 'daily'>('ai')
+  const [chosen, setChosen] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     fetch('/api/briefs/latest', { signal: controller.signal })
       .then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(new Error()))
-      .then(d => { setBrief(d); setMissing(!d) })
+      .then(d => { setBrief(d); setMissing(!d); if (!d && !chosen) setMode('daily') })
       .catch(() => {})
     return () => controller.abort()
   }, [refreshKey])
   const categories = brief ? Object.entries(brief.topics.reduce<Record<string, number>>((acc, t) => ({ ...acc, [t.category]: (acc[t.category] || 0) + 1 }), {})) : []
   const shown = brief?.topics.filter(t => !category || t.category === category) || []
+  const stale = brief && Date.now() - new Date(brief.created_at).getTime() > 24 * 3600 * 1000
+  const switcher = <div className="chips brief-mode" role="group" aria-label="简报类型">{([['ai', 'AI 今日简报'], ['daily', '规则日报']] as const).map(([key, label]) => <button key={key} className={mode === key ? 'chip selected' : 'chip'} aria-pressed={mode === key} onClick={() => { setMode(key); setChosen(true) }}>{label}</button>)}</div>
+  if (mode === 'daily') return <div className="brief">{switcher}<Daily stamp={stamp} platforms={platforms} onOpen={onOpen}/></div>
   return <div className="brief">
+    {switcher}
+    {stale && <div className="notice-line">AI 简报已超过 24 小时没有更新（模型可能不可用），可以切换到<button className="text-button" onClick={() => { setMode('daily'); setChosen(true) }}>规则日报</button>查看。</div>}
     <div className="page-title"><div><div className="eyebrow">DAILY BRIEF</div><h1>今日简报</h1>
       <p className="muted">{brief ? `${stamp(brief.created_at)} 更新 · 从 ${brief.platforms.length} 个平台 ${brief.candidate_count} 条加工结果中整理出 ${brief.topics.length} 个话题` : '扫描、AI 加工完成后自动生成；也可以手动生成。'}</p></div>
       <button disabled={busy} onClick={onGenerate}><RefreshCw size={15}/>{brief ? '重新生成' : '生成简报'}</button></div>

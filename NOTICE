@@ -9,6 +9,8 @@ PulseRadar adapts rules, prompt text and small algorithms from AIHOT
   recall.ts, group.ts)
 - backend/app/heat.py: event heat over 48 hours, one count per independent source, 24-hour
   half-life (packages/backend/src/events/hot.ts)
+- backend/app/daily.py: the rule-based daily report and its tier bars (docs/selection.md "日报",
+  industry/selection.ts)
 
 PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
 Python implementations are PulseRadar's own.

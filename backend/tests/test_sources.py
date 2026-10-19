@@ -176,7 +176,7 @@ async def test_reddit_interleaves_subreddits_and_dedupes(monkeypatch):
 def test_reddit_and_x_are_seeded_and_subreddits_validated(client):
     with Session() as s:
         assert len(s.get(Source, 'reddit_hot').config_json['subreddits']) == 6 and s.get(Source, 'x_trends').platform == 'x'
-        assert {'x_explore', 'instagram_explore', 'facebook_reels', 'tiktok_explore'} <= {src.id for src in s.query(Source)}
+        assert {'x_explore', 'instagram_explore', 'facebook_reels', 'tiktok_explore', 'tiktok_foryou'} <= {src.id for src in s.query(Source)}
     saved = client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': 'LocalLLaMA'}]})
     assert saved.status_code == 200 and saved.json()['config_json']['subreddits'] == [{'name': 'LocalLLaMA'}]
     assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': '../etc'}]}).status_code == 422

@@ -125,3 +125,10 @@ sources:
     url: https://www.tiktok.com/explore
     enabled: true
     min_interval_minutes: 120
+  - id: tiktok_foryou
+    name: TikTok · 为你推荐
+    platform: tiktok
+    board: foryou
+    url: https://www.tiktok.com/foryou
+    enabled: true
+    min_interval_minutes: 120

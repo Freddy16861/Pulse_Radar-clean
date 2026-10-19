@@ -52,12 +52,17 @@ def test_short_counts():
     assert social.short_count('') is None and social.short_count(None) is None
 
 async def test_browser_sources_go_through_fetch(monkeypatch):
-    async def fake_capture(urls, markers, login_marker=None, **kw):
-        assert urls == ['https://www.tiktok.com/explore'] and login_marker is None
+    opened = []
+    async def fake_capture(urls, markers, login_marker=None, scrolls=4, **kw):
+        assert login_marker is None
+        opened.append((urls, scrolls))
         return [text('tiktok.json')]
     monkeypatch.setattr(social, 'capture', fake_capture)
     batch = await fetch(source('tiktok_explore', 'tiktok'))
     assert batch.status == 'success' and [i.rank for i in batch.items] == [1, 2, 3] and batch.parser_version == 'headless-chrome-v1'
+    # For You uses the same item format from the recommend API, scrolled further.
+    assert len((await fetch(source('tiktok_foryou', 'tiktok'))).items) == 3
+    assert opened == [(['https://www.tiktok.com/explore'], 4), (['https://www.tiktok.com/foryou'], 10)]
     async def busy(*a, **kw):
         raise social.SocialError('browser_busy')
     monkeypatch.setattr(social, 'capture', busy)

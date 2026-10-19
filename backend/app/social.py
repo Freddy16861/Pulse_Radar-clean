@@ -247,11 +247,13 @@ def parse_tiktok(bodies: list[str]) -> list[dict]:
     return rows
 
 
-# Which pages to open and which API responses to keep, per source.
+# Which pages to open, which API responses to keep and how far to scroll, per source.
 BROWSER_SOURCES = {
-    'instagram_explore': (['https://www.instagram.com/explore/', 'https://www.instagram.com/reels/'], ('instagram.com/graphql', 'instagram.com/api/'), parse_instagram, 'instagram.com/accounts/login'),
-    'facebook_reels': (['https://www.facebook.com/reel/'], ('facebook.com/api/graphql',), parse_facebook, 'facebook.com/login'),
-    'tiktok_explore': (['https://www.tiktok.com/explore'], ('/api/explore/item_list', '/api/prefetch/explore/item_list', '/api/recommend/item_list'), parse_tiktok, None),
+    'instagram_explore': (['https://www.instagram.com/explore/', 'https://www.instagram.com/reels/'], ('instagram.com/graphql', 'instagram.com/api/'), parse_instagram, 'instagram.com/accounts/login', 4),
+    'facebook_reels': (['https://www.facebook.com/reel/'], ('facebook.com/api/graphql',), parse_facebook, 'facebook.com/login', 4),
+    'tiktok_explore': (['https://www.tiktok.com/explore'], ('/api/explore/item_list', '/api/prefetch/explore/item_list', '/api/recommend/item_list'), parse_tiktok, None, 4),
+    # For You follows the signed-in account's interests (explore follows the IP's region); one video per ArrowDown.
+    'tiktok_foryou': (['https://www.tiktok.com/foryou'], ('/api/recommend/item_list', '/api/preload/item_list'), parse_tiktok, None, 10),
 }
 
 
@@ -310,5 +312,5 @@ async def capture(urls, markers, login_marker=None, scrolls=4, settle=8) -> list
 
 
 async def read_browser(source) -> list[dict]:
-    urls, markers, parse, login_marker = BROWSER_SOURCES[source.id]
-    return parse(await capture(urls, markers, login_marker))
+    urls, markers, parse, login_marker, scrolls = BROWSER_SOURCES[source.id]
+    return parse(await capture(urls, markers, login_marker, scrolls=scrolls))

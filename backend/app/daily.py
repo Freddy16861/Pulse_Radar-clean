@@ -37,7 +37,7 @@ OFFICIAL_MIN_SOURCES = 3
 THRESHOLDS = {'T1': 60, 'T1_5': 65, 'T2': 76, 'HOT': 76}
 # How many past editions a missed day may be rebuilt for (after downtime), oldest first.
 CATCH_UP_DAYS = 3
-FEED_SOURCES = frozenset({'rss_feeds', 'youtube_channels', 'instagram_accounts'})
+FEED_SOURCES = frozenset({'rss_feeds', 'youtube_channels', 'instagram_accounts', 'web_lists'})
 
 def tz():
     return ZoneInfo(CONFIG['app']['timezone'])

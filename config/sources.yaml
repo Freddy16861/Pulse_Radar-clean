@@ -149,6 +149,25 @@ sources:
         - {url: 'https://www.qbitai.com/feed', name: 量子位, tier: T2}
         - {url: 'https://sspai.com/feed', name: 少数派, tier: T2}
         - {url: 'https://www.ithome.com/rss/', name: IT之家, tier: T2}
+  # Sites without a feed: list pages read with CSS selectors (sources.parse_web_list). Editable in Settings.
+  # Anthropic's CSS-module class names carry a build hash, so the selectors match on stable parts only.
+  - id: web_lists
+    name: 网页列表 · 无 RSS 的网站
+    platform: web
+    board: lists
+    tier: T2
+    url: ''
+    enabled: true
+    min_interval_minutes: 60
+    config_json:
+      lists:
+        - url: 'https://www.anthropic.com/news'
+          name: Anthropic News
+          tier: T1
+          itemSelector: 'a[class*="PublicationList"][class*="listItem"]'
+          titleSelector: '[class*="__title"]'
+          publishedAtSelector: time
+          allowUrlPrefixes: ['https://www.anthropic.com/news/']
   # Reddit's official RSS needs no login (the .json API is blocked). No vote counts in RSS; posts keep hot order.
   - id: reddit_hot
     name: Reddit · 热门

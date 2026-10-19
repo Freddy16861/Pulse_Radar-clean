@@ -14,6 +14,10 @@ PulseRadar adapts rules, prompt text and small algorithms from AIHOT
 - backend/app/sources.py conditional_get: conditional feed requests, where only a 304 at the same
   final URL counts as unchanged and a config change drops the validators
   (packages/backend/src/sources/rss.ts)
+- backend/app/sources.py preview and parse_web_list: "预览抓取" before adding a source (total and first 20
+  entries) and the web_list settings (itemSelector, linkSelector, titleSelector, publishedAtSelector,
+  allowUrlPrefixes / denyUrlPrefixes, date attribute order, scheme-agnostic prefixes) (docs/sources.md,
+  packages/backend/src/sources/web-list.ts)
 
 PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
 Python implementations are PulseRadar's own.

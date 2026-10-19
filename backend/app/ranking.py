@@ -12,7 +12,7 @@ def score(event,platforms,ranks,tiers=(),heat=None):
     freshness=round(max(0,100-age*2))
     insight=event.insight_json or {}
     # Prefer the AI digest's relevance to the channel; fall back to the keyword heuristic.
-    relevance=insight['relevance'] if 'relevance' in insight else 95 if AI.search(event.title) else 75 if {'huggingface','youtube','rss'} & set(platforms) else 35 if 'github' in platforms else 10
+    relevance=insight['relevance'] if 'relevance' in insight else 95 if AI.search(event.title) else 75 if {'huggingface','youtube','rss','web'} & set(platforms) else 35 if 'github' in platforms else 10
     # Source tier (tiers.py): an official first-hand report needs fewer relevance points, once, not a second scoring pass.
     tier=best_tier(tiers)
     credible=min(100,relevance+TIER_BONUS.get(tier,0))

@@ -56,6 +56,10 @@
 
 预览接口实测（数据库副本，真实网络）：simonwillison.net Atom 30 条（近 7 天 19 条，展示前 20 条）、量子位 10 条；anthropic.com/news 是网页不是订阅，返回 source_layout_changed；`https://127.0.0.1/rss` 与解析到 127.0.0.1 的 `localtest.me` 均被拒绝（feed_url_not_public）。
 
+### 网页列表实测（2026-10-19）
+
+https://www.anthropic.com/news 直接请求返回 200、约 430 KB 服务端渲染 HTML（Next.js，Cache-Control no-store，没有 ETag/Last-Modified，也没有 RSS）。列表项是 `<a class="PublicationList-module-scss-module__…__listItem">`，内含 `<time>Oct 18, 2026</time>`、分类和 `…__title` 标题；类名带构建哈希，所以默认配置用 `a[class*="PublicationList"][class*="listItem"]`、`[class*="__title"]`、`time` 这类只匹配稳定部分的选择器，网站改版后需要在设置页调整。页面上方的精选卡片与列表重复，不另收。数据库副本上扫描 web_lists：10 条全部有标题、链接、日期，近 7 天 4 条入库（T1，摘要经 Jina 补读）；预览接口同样返回 10 条。解析用已在 requirements.lock 里的 beautifulsoup4 4.15.0 / soupsieve 3.0.3（纯 Python），没有新增依赖。
+
 ### 国内平台实测（2026-10-19）
 
 | 来源 | 入口 | 结果 | 处理 |

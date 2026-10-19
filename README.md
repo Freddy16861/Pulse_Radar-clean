@@ -4,7 +4,7 @@
 
 ## 当前可用
 
-- 24 个来源。免登录 17 个：HN、GitHub Trending（Agent Reach 推荐的 Jina Reader 后端）；Hugging Face 官方 API、B站综合热门、V2EX 最热、知乎热榜、抖音热榜、今日头条热榜、百度热搜、掘金热榜、B站热搜词（直接读取公开接口）；微博科技热搜、微博热搜、B站知识区排行（后台无头浏览器，无需登录）；YouTube 关注频道、RSS 订阅（AI 官方博客与量子位、少数派、IT之家）、Reddit 热门（订阅源，只收近 7 天发布，可在设置页编辑）。需要登录 7 个：X 热门榜（美国）、X 探索推荐、Instagram 探索与 Reels、Instagram 关注账号、Facebook Reels、TikTok 探索、TikTok 为你推荐。
+- 25 个来源。免登录 18 个：HN、GitHub Trending（Agent Reach 推荐的 Jina Reader 后端）；Hugging Face 官方 API、B站综合热门、V2EX 最热、知乎热榜、抖音热榜、今日头条热榜、百度热搜、掘金热榜、B站热搜词（直接读取公开接口）；微博科技热搜、微博热搜、B站知识区排行（后台无头浏览器，无需登录）；YouTube 关注频道、RSS 订阅（AI 官方博客与量子位、少数派、IT之家）、Reddit 热门（订阅源，只收近 7 天发布，可在设置页编辑）、网页列表（没有 RSS 的网站，默认 Anthropic News）。需要登录 7 个：X 热门榜（美国）、X 探索推荐、Instagram 探索与 Reels、Instagram 关注账号、Facebook Reels、TikTok 探索、TikTok 为你推荐。
 - Reddit：读官方 RSS（匿名 .json 已被封），默认 r/popular + AI 子版（LocalLLaMA、singularity、OpenAI、ClaudeAI、MachineLearning，后者合并成一个订阅）。RSS 没有点赞/评论数；匿名每分钟只允许 1 次请求，所以这个来源一次扫描约 1 分钟。外链帖子使用被链接文章的地址，能和 HN 等平台的同一篇文章合并。
 - X：用 twitter-cli 和 Agent Reach 里配置的专用账号 Cookie（`~/.agent-reach/config.yaml`，或环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`）读 X 官方接口：热门榜（地点由 `config_json.woeid` 决定，默认美国）和探索页"为你推荐"（新闻式热点，带讨论量，按账号兴趣推荐）。不打开浏览器。凭据只在进程内使用，不写入项目、不打印。
 - Instagram、Facebook、TikTok：扫描时在后台启动无头 Chrome（本机 Google Chrome，不另下载浏览器），复用专用配置目录 `data/browser-profile` 里登录的专用账号，只收集平台网页自己请求到的数据：Instagram 探索页与 Reels（赞、评论）、Facebook Reels（赞、评论、分享）、TikTok 探索页与"为你推荐"（播放、赞、评论、分享）。TikTok 探索页按 IP 所在地区推荐（登录与否都一样）；"为你推荐"、Instagram、Facebook 按登录账号的兴趣推荐，想多看 AI 内容，要在手机上用专用账号关注 AI 账号、给 AI 视频点赞，并用 TikTok"内容偏好 → 过滤关键词"屏蔽无关标签。TikTok 的搜索、话题页和账号主页在无头浏览器里会弹滑块验证码，不接入。Instagram 账号主页不弹验证码，"Instagram · 关注账号"直接读设置页里填的账号（默认 openai、chatgpt、nvidia、googledeepmind、runwayapp、microsoft，最多 10 个，每个约 11 秒），只收近 7 天的帖子，不需要专用账号真的去关注。三者共用一个配置目录，依次读取，每个 20–60 秒。
@@ -19,6 +19,7 @@
 - 规则日报：和 AI 今日简报并存，在"今日简报"页切换查看，不调用模型，模型不可用时作兜底（没有 AI 简报时默认显示它）。每天 08:00（Asia/Shanghai）出刊，覆盖前一天 08:00 到当天 08:00；一件事一条，取报道最多那条里等级最高的来源，其他进展列在下面；入选门槛按信源等级（官方一手 60、准官方 65、其余 76）；最近 7 期报过的事件只有当事方有新动作或 4 个以上来源报道时才再进正文，否则进快讯；同一来源最多 2 条，正文 12 条、快讯最多 10 条。停机错过的会在启动或之后的半小时检查里补上。
 - 条件请求：RSS、YouTube、Reddit 订阅源记下每个地址上次的 ETag、Last-Modified 和跳转后的最终地址，下次带 If-None-Match / If-Modified-Since；对方回 304 且最终地址没变才算"无更新"（成功、0 条新内容，不算失败）。2026-10-19 实测 DeepMind、Hugging Face、量子位第二次扫描都回 304；OpenAI、Google AI、少数派、IT之家、YouTube、Reddit 不给验证信息，照常全量读取。
 - 先预览再添加：设置页编辑 RSS 订阅时，可以先填一个地址点"试抓"，只抓取一次、不入库，显示条目总数、近 7 天会进扫描的条数和前 20 条的标题、链接、发布时间、摘要，确认抓到的是文章再"加入列表"并保存。只允许公网地址：本机、内网、`.local` 等名称直接拒绝，域名解析到内网地址或中途跳转到内网也会拒绝。
+- 网页列表：没有 RSS 的网站，用 CSS 选择器从列表页读标题、链接和日期（条目、链接、标题、日期、摘要选择器，只收/排除的地址前缀），用 httpx 直接请求原始 HTML、BeautifulSoup 解析（已在依赖里），不执行 JavaScript、不用 Jina Key；和订阅源一样只收近 7 天有日期的条目，摘要照常经 Jina Reader 补读开头。默认配好 Anthropic News（anthropic.com/news，2026-10-19 实测 10 条，标题、链接、日期齐全）。设置页"网页列表"可以新增、编辑、删除，编辑时可先试抓。
 - SQLite/WAL、Alembic 迁移、来源健康与榜位快照、相同原文跨平台聚合。
 - 今日简报、全部线索（按相关度/最新排序，可按分类、平台、公司/模型名称筛选）、趋势洞察、事件工作台、任务中心、设置。
 - 事件热度：按事件（含聚簇后的多平台报道）计算，48 小时内每个独立来源只算一次，每 24 小时减半，不调用模型；和 6 小时前比涨得快的标"上升"，新出现的标"新"。"全部线索"可按热度排序，参考优先级 = 相关度（含信源等级）50% + 热度 40% + 榜位 10%；趋势洞察新增"事件热度"榜（至少两个独立来源）。

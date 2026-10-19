@@ -13,9 +13,13 @@ import ipaddress
 from itertools import zip_longest
 import re
 import time
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
+from bs4 import BeautifulSoup
+import hashlib
 import httpx
+import json
+from soupsieve import SelectorSyntaxError
 from . import social
 from .social import SocialError
 from .tiers import feed_tier
@@ -173,7 +177,7 @@ def readme_excerpt(readme: str, limit: int = 400) -> str | None:
     readme = re.sub(r'<[^>]+>', '\n', readme)
     return article_excerpt(readme, limit)
 
-ENRICHED_PLATFORMS = {'hackernews', 'huggingface', 'rss', 'reddit'}
+ENRICHED_PLATFORMS = {'hackernews', 'huggingface', 'rss', 'reddit', 'web'}
 
 def reddit_hosted(url: str) -> bool:
     host = urlsplit(url).hostname or ''
@@ -365,12 +369,114 @@ def reddit_entry(entry, permalink: str) -> Item:
                 summary=clean_text(body.group(1)) if body else None,
                 byline=' · '.join(filter(None, [category.get('label') if category is not None else None, author])) or None)
 
+# 网页列表 (web_list): sites without a feed, read straight from their list page with CSS selectors.
+# Settings follow KKKKhazix/AIHOT docs/sources.md "web_list" (MIT License, Copyright (c) 2026 数字生命卡兹克):
+# itemSelector picks each entry, link/title/date selectors look inside it (or match the entry itself),
+# dates are read from datetime, content, title and then the text, URL prefixes filter what is kept.
+# Plain HTML only: no JavaScript and no Jina, so content a page renders in the browser is not there.
+WEB_LIST_KEYS = ('itemSelector', 'linkSelector', 'titleSelector', 'publishedAtSelector', 'summarySelector',
+                 'allowUrlPrefixes', 'denyUrlPrefixes', 'baseUrl', 'publishedAtUtcOffset')
+MONTH_FORMATS = ('%b %d, %Y', '%B %d, %Y', '%d %b %Y', '%d %B %Y', '%b %d %Y', '%B %d %Y', '%b. %d, %Y')
+
+def list_hash(entry: dict) -> str:
+    """Digest of the settings that change what a list page parses to (not its name or tier)."""
+    return hashlib.sha256(json.dumps({k: entry.get(k) for k in WEB_LIST_KEYS}, sort_keys=True).encode()).hexdigest()[:16]
+
+def list_date(text: str | None, utc_offset: str | None = None) -> str | None:
+    """A publication date from a list page: ISO or RFC 822 times, 'Oct 14, 2026', '2026年10月14日', '2026-10-14'.
+
+    A bare date reads as UTC midnight; a time without a zone uses utc_offset (default +08:00, as AIHOT).
+    Anything else (version numbers, a month without a day, impossible days) is no date.
+    """
+    text = re.sub(r'\s+', ' ', (text or '').strip())
+    if not text or len(text) > 80:
+        return None
+    offset = timezone.utc
+    zone = re.fullmatch(r'([+-])(\d{2}):?(\d{2})', utc_offset or '+08:00')
+    if zone:
+        offset = timezone((1 if zone.group(1) == '+' else -1) * timedelta(hours=int(zone.group(2)), minutes=int(zone.group(3))))
+    moment = None
+    bare = re.fullmatch(r'(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?', text)
+    try:
+        if bare:
+            moment = datetime(*map(int, bare.groups()), tzinfo=timezone.utc)
+        elif re.match(r'\d{4}-\d{2}-\d{2}[T ]\d', text):
+            moment = datetime.fromisoformat(text.replace('Z', '+00:00'))
+            moment = moment if moment.tzinfo else moment.replace(tzinfo=offset)
+        elif re.search(r'\d{1,2}:\d{2}(:\d{2})? ([+-]\d{4}|GMT|UTC)$', text):
+            moment = parsedate_to_datetime(text)
+        else:
+            for pattern in MONTH_FORMATS:
+                try:
+                    moment = datetime.strptime(text.replace('Sept', 'Sep'), pattern).replace(tzinfo=timezone.utc)
+                    break
+                except ValueError:
+                    continue
+    except (ValueError, TypeError, IndexError):
+        return None
+    return moment.astimezone(timezone.utc).isoformat() if moment else None
+
+def _within(node, selector):
+    """First match of a selector inside an entry, or the entry itself when it matches."""
+    if not selector:
+        return None
+    return node if node.css.match(selector) else node.select_one(selector)
+
+def _allowed(url: str, entry: dict) -> bool:
+    """URL prefix rules; the scheme is ignored, as in AIHOT."""
+    https = lambda u: re.sub(r'^http://', 'https://', u, flags=re.I)
+    target = https(url)
+    if any(target.startswith(https(p)) for p in entry.get('denyUrlPrefixes') or []):
+        return False
+    allow = entry.get('allowUrlPrefixes') or []
+    return not allow or any(target.startswith(https(p)) for p in allow)
+
+def parse_web_list(text: str, final_url: str, entry: dict) -> list[Item]:
+    """Entries of a list page in page order (read_feeds sorts the dated ones newest first)."""
+    soup = BeautifulSoup(text, 'html.parser')
+    base = entry.get('baseUrl') or final_url
+    listing = urlsplit(final_url)
+    items, seen = [], set()
+    for node in soup.select(entry['itemSelector']):
+        link = _within(node, entry.get('linkSelector')) or (node if node.name == 'a' else node.find('a', href=True))
+        href = link.get('href') if link else None
+        if not href:
+            continue
+        url = urljoin(base, href.strip())
+        parts = urlsplit(url)
+        if parts.scheme not in ('http', 'https') or (parts.netloc, parts.path.rstrip('/')) == (listing.netloc, listing.path.rstrip('/')):
+            continue  # not a web page, or a link back to the list itself
+        if parts.scheme == 'http' and listing.scheme == 'https' and parts.netloc == listing.netloc:
+            url = 'https' + url[4:]
+        if not _allowed(url, entry):
+            continue
+        url = canonical_url(url)
+        if url in seen:
+            continue
+        title_node = _within(node, entry.get('titleSelector')) or link
+        title = re.sub(r'\s+', ' ', title_node.get_text(' ', strip=True)).strip() or (link.get('title') or '').strip()
+        if not title:
+            continue
+        published = None
+        date_node = _within(node, entry.get('publishedAtSelector'))
+        if date_node is not None:
+            for value in (date_node.get('datetime'), date_node.get('content'), date_node.get('title'), date_node.get_text(' ', strip=True)):
+                published = list_date(value, entry.get('publishedAtUtcOffset'))
+                if published:
+                    break
+        summary_node = _within(node, entry.get('summarySelector'))
+        seen.add(url)
+        items.append(Item(external_id=url, url=url, title=title[:300], rank=0, metrics={}, published_at=published,
+                          summary=clean_text(summary_node.get_text(' ', strip=True)) if summary_node is not None else None,
+                          byline=entry.get('name') or listing.netloc))
+    return items
+
 class UpstreamError(Exception):
     def __init__(self, code):
         self.code = code
         super().__init__(code)
 
-ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed',
+ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed', 'web': 'feed',
             'x': 'xapi', 'instagram': 'browser', 'facebook': 'browser', 'tiktok': 'browser',
             'weibo': 'browser', 'douyin': 'json', 'toutiao': 'json', 'baidu': 'json', 'juejin': 'json'}
 # Per-source exceptions: Bilibili rankings need a real browser (direct calls get risk code -352).
@@ -390,6 +496,8 @@ def feed_urls(source) -> list[str]:
         picked = [name for name in names if name.lower() not in ('popular', 'all')]
         urls = [f'https://www.reddit.com/r/{name.lower()}/.rss' for name in names if name.lower() in ('popular', 'all')][:1]
         return urls + ([f"https://www.reddit.com/r/{'+'.join(picked)}/.rss?limit=50"] if picked else [])
+    if source.platform == 'web':
+        return [entry['url'] for entry in config.get('lists', [])]
     return [feed['url'] for feed in config.get('feeds', [])]
 
 def feed_tiers(source) -> dict[str, str]:
@@ -400,6 +508,8 @@ def feed_tiers(source) -> dict[str, str]:
         return {f"https://www.youtube.com/feeds/videos.xml?channel_id={c['id']}": feed_tier(c, source_tier) for c in config.get('channels', [])}
     if source.platform == 'rss':
         return {f['url']: feed_tier(f, source_tier) for f in config.get('feeds', [])}
+    if source.platform == 'web':
+        return {entry['url']: feed_tier(entry, source_tier) for entry in config.get('lists', [])}
     return {}
 
 async def get(client, url, headers=None):
@@ -458,23 +568,25 @@ async def read_feeds(client, source, max_age_hours, validators=None) -> FeedRead
     tiers = feed_tiers(source)
     validators = validators or {}
     fresh_validators = {}
+    lists = {entry['url']: entry for entry in (source.config_json or {}).get('lists', [])} if source.platform == 'web' else {}
     semaphore = asyncio.Semaphore(1 if reddit else 4)
     async def one(url):
         async with semaphore:
             if reddit and url != urls[0]:
                 await asyncio.sleep(REDDIT_GAP_SECONDS)
             try:
+                settings = list_hash(lists[url]) if url in lists else ''
                 try:
-                    response, validator = await conditional_get(client, url, validators.get(url))
+                    response, validator = await conditional_get(client, url, validators.get(url), settings)
                 except UpstreamError as exc:
                     if not (reddit and exc.code == 'rate_limited'):
                         raise
                     await asyncio.sleep(REDDIT_GAP_SECONDS)  # The per-minute budget resets; one more try.
-                    response, validator = await conditional_get(client, url, validators.get(url))
+                    response, validator = await conditional_get(client, url, validators.get(url), settings)
                 if response is None:
                     fresh_validators[url] = validator
                     return [], 'not_modified'
-                parsed = parse_feed(source.platform, response.text)
+                parsed = parse_web_list(response.text, str(response.url), lists[url]) if url in lists else parse_feed(source.platform, response.text)
                 for item in parsed:
                     item.tier = tiers.get(url)
                 if parsed:
@@ -486,7 +598,7 @@ async def read_feeds(client, source, max_age_hours, validators=None) -> FeedRead
                 return [], 'network_timeout'
             except httpx.HTTPError:
                 return [], 'source_unavailable'
-            except (ValueError, ElementTree.ParseError):
+            except (ValueError, ElementTree.ParseError, SelectorSyntaxError):
                 return [], 'parse_failed'
     results = await asyncio.gather(*(one(url) for url in urls))
     unchanged = sum(1 for _, error in results if error == 'not_modified')
@@ -568,8 +680,8 @@ def feed_title(text: str) -> str | None:
     root = ElementTree.fromstring(text)
     return (root.findtext(ATOM + 'title') or root.findtext('channel/title') or '').strip() or None
 
-async def preview(kind: str, url: str, max_age_hours: int) -> dict:
-    """Read one feed (or web list) once, store nothing: what a scan would get from it (先预览再添加, after AIHOT).
+async def preview(kind: str, url: str, max_age_hours: int, entry: dict | None = None) -> dict:
+    """Read one feed or web list (entry: its settings) once, store nothing: what a scan would get (先预览再添加, after AIHOT).
 
     The address is user-supplied, so every hop must resolve to public addresses (resolved_public).
     Raises UpstreamError with the same codes a scan reports.
@@ -577,12 +689,19 @@ async def preview(kind: str, url: str, max_age_hours: int) -> dict:
     try:
         async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers=BROWSER_HEADERS, event_hooks={'request': [resolved_public]}) as client:
             response = await get(client, url)
-            entries, title = parse_feed('rss', response.text), feed_title(response.text)
+            if kind == 'web_list':
+                entries = parse_web_list(response.text, str(response.url), entry)
+                page = BeautifulSoup(response.text, 'html.parser').title
+                title = page.get_text(strip=True) if page else None
+                dated = [item for item in entries if item.published_at]
+                entries = sorted(dated, key=lambda item: item.published_at, reverse=True) + [item for item in entries if not item.published_at]
+            else:
+                entries, title = parse_feed('rss', response.text), feed_title(response.text)
     except httpx.TimeoutException:
         raise UpstreamError('network_timeout')
     except httpx.HTTPError:
         raise UpstreamError('source_unavailable')
-    except (ValueError, ElementTree.ParseError):
+    except (ValueError, ElementTree.ParseError, SelectorSyntaxError):
         raise UpstreamError('parse_failed')
     if not entries:
         raise UpstreamError('source_layout_changed')

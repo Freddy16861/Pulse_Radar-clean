@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func, text, update
 from .db import initialize, Session, engine
 from .models import Source, FetchRun, Signal, Snapshot, Event, EventSignal, Task, TaskEvent, Feedback, Report, Profile, Idea, Brief, EventCluster, EventRelation, now
@@ -110,6 +110,45 @@ class InstagramAccount(BaseModel):
     name: str = Field(pattern=r'^[A-Za-z0-9._]{1,30}$')
     tier: str | None = Field(default=None, pattern=ENTRY_TIER)
 
+class WebList(BaseModel):
+    """A list page read with CSS selectors (sources.parse_web_list; settings after AIHOT web_list). Unknown keys are refused."""
+    model_config = ConfigDict(extra='forbid')
+    url: str = Field(pattern=r'^https://', max_length=500)
+    name: str = Field(default='', max_length=100)
+    tier: str | None = Field(default=None, pattern=ENTRY_TIER)
+    itemSelector: str = Field(min_length=1, max_length=300)
+    linkSelector: str | None = Field(default=None, max_length=300)
+    titleSelector: str | None = Field(default=None, max_length=300)
+    publishedAtSelector: str | None = Field(default=None, max_length=300)
+    summarySelector: str | None = Field(default=None, max_length=300)
+    allowUrlPrefixes: list[str] = Field(default_factory=list, max_length=10)
+    denyUrlPrefixes: list[str] = Field(default_factory=list, max_length=10)
+    baseUrl: str | None = Field(default=None, pattern=r'^https?://', max_length=500)
+    publishedAtUtcOffset: str | None = Field(default=None, pattern=r'^[+-]\d{2}:\d{2}$')
+
+def web_list_config(entry: WebList) -> dict:
+    """Validated settings as stored: public URL, selectors that compile, empty fields dropped."""
+    import soupsieve
+    data = entry.model_dump(exclude_none=True)
+    data['url'] = public_feed_url(entry.url)
+    for key in ('itemSelector', 'linkSelector', 'titleSelector', 'publishedAtSelector', 'summarySelector'):
+        if data.get(key, '').strip() == '':
+            data.pop(key, None)
+            continue
+        data[key] = data[key].strip()
+        try:
+            soupsieve.compile(data[key])
+        except soupsieve.SelectorSyntaxError:
+            raise HTTPException(400, 'invalid_selector')
+    if 'itemSelector' not in data:
+        raise HTTPException(400, 'invalid_selector')
+    for key in ('allowUrlPrefixes', 'denyUrlPrefixes'):
+        data[key] = [p.strip() for p in data.get(key, []) if p.strip()]
+        if not data[key]:
+            data.pop(key)
+    data['tier'] = entry.tier or feed_tier({'url': data['url']}, 'T2')
+    return data
+
 class SourcePatch(BaseModel):
     enabled: bool | None = None
     tier: str | None = Field(default=None, pattern=TIER_PATTERN)
@@ -120,6 +159,7 @@ class SourcePatch(BaseModel):
     subreddits: list[Subreddit] | None = Field(default=None, max_length=10)
     # Each account is one page load in the shared headless browser (~15 s).
     accounts: list[InstagramAccount] | None = Field(default=None, max_length=10)
+    lists: list[WebList] | None = Field(default=None, max_length=20)
 
 def public_feed_url(url):
     # Feeds are fetched directly by the backend: refuse local and private targets.
@@ -130,16 +170,25 @@ def public_feed_url(url):
         raise HTTPException(400, str(exc))
 
 class PreviewInput(BaseModel):
-    kind: str = Field(pattern='^(rss)$')
-    url: str = Field(pattern=r'^https://', max_length=500)
+    kind: str = Field(pattern='^(rss|web_list)$')
+    url: str | None = Field(default=None, pattern=r'^https://', max_length=500)
+    list: WebList | None = None  # web_list: the settings being tried; its url is the page
 
 @app.post('/api/sources/preview')
 async def source_preview(data: PreviewInput):
     """Fetch one feed once and show what a scan would get; nothing is stored. Private addresses are refused, redirects included."""
     from .sources import preview, UpstreamError
-    url = public_feed_url(data.url)
+    if data.kind == 'web_list':
+        if not data.list:
+            raise HTTPException(400, 'list_required')
+        entry = web_list_config(data.list)
+        url = entry['url']
+    else:
+        if not data.url:
+            raise HTTPException(400, 'url_required')
+        entry, url = None, public_feed_url(data.url)
     try:
-        return await preview(data.kind, url, CONFIG['scanning']['max_age_hours'])
+        return await preview(data.kind, url, CONFIG['scanning']['max_age_hours'], entry)
     except UpstreamError as exc:
         raise HTTPException(400 if exc.code == 'feed_url_not_public' else 502, exc.code)
 
@@ -161,6 +210,10 @@ def source_patch(source_id: str, data: SourcePatch):
             if source.platform != 'reddit':
                 raise HTTPException(400, 'subreddits_not_supported')
             source.config_json = {**source.config_json, 'subreddits': [r.model_dump() for r in data.subreddits]}
+        if data.lists is not None:
+            if source.platform != 'web':
+                raise HTTPException(400, 'lists_not_supported')
+            source.config_json = {**source.config_json, 'lists': [web_list_config(entry) for entry in data.lists]}
         if data.accounts is not None:
             if source.id != 'instagram_accounts':
                 raise HTTPException(400, 'accounts_not_supported')

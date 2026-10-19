@@ -25,7 +25,7 @@ RISING_RATIO = 1.5
 RISING_DELTA = 0.75
 # The trend page's heat list only shows stories that two or more independent sources carry.
 MIN_SOURCES = 2
-FEED_SOURCES = frozenset({'rss_feeds', 'youtube_channels', 'instagram_accounts'})
+FEED_SOURCES = frozenset({'rss_feeds', 'youtube_channels', 'instagram_accounts', 'web_lists'})
 RULE_VERSION = 'heat-v1-48h-halflife24h-compare6h'
 
 def _time(stamp):

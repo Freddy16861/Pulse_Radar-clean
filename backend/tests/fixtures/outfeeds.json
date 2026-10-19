@@ -1,0 +1,1036 @@
+{
+ "note": "Trimmed from the real database on 2026-10-19: one rule-based edition, one AI brief, the events they cite and some recent leads.",
+ "daily": {
+  "edition_date": "2026-10-19",
+  "window_start": "2026-10-17T21:00:00+00:00",
+  "window_end": "2026-10-18T21:00:00+00:00",
+  "created_at": "2026-10-19T02:58:45.278542+00:00",
+  "rule_version": "daily-v1",
+  "content_json": {
+   "edition_date": "2026-10-19",
+   "window_start": "2026-10-17T21:00:00+00:00",
+   "window_end": "2026-10-18T21:00:00+00:00",
+   "rule_version": "daily-v1",
+   "timezone": "Asia/Shanghai",
+   "headline": {
+    "story_id": "e7ed9f042c5b46a49fe100c3612b3acb",
+    "event_id": "de1b68e3663a40209fcb0af313c0a0c7",
+    "title": "Gemini 4 Argon：专为解决最棘手问题而打造",
+    "original_title": "Gemini 4 Argon: Built to solve your hardest problems",
+    "what": "Google DeepMind 宣布向开发者、企业及用户开放最新前沿模型 Gemini 4 Argon。",
+    "why": "谷歌顶级前沿模型正式开放可用，涉及工程代码与复杂工作流，具备极高视频选题价值。",
+    "category": "AI 模型",
+    "relevance": 95,
+    "url": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+    "tier": "T1",
+    "tier_label": "官方一手",
+    "source": "RSS · AI 官方博客 · Google DeepMind News",
+    "source_key": "rss_feeds:Google DeepMind News",
+    "platforms": [
+     "rss"
+    ],
+    "sources": 2,
+    "reports": 4,
+    "official": true,
+    "follow_up": false,
+    "own_move": true,
+    "importance": 118,
+    "developments": [
+     {
+      "event_id": "14eb1418338349da8a9ad5b18bca1373",
+      "title": "负责任且安全地开发 Gemini 4 Argon",
+      "url": "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
+      "platforms": [
+       "rss"
+      ],
+      "tier": "T1"
+     }
+    ]
+   },
+   "highlights": [
+    "96095b9f22e242b5b930fc129603e8ba",
+    "28b58f8ae9b44ed6bd76ae4888661fd5",
+    "3db34a7e06b84084bdea9f89a38913bb"
+   ],
+   "items": [
+    {
+     "story_id": "e7ed9f042c5b46a49fe100c3612b3acb",
+     "event_id": "de1b68e3663a40209fcb0af313c0a0c7",
+     "title": "Gemini 4 Argon：专为解决最棘手问题而打造",
+     "original_title": "Gemini 4 Argon: Built to solve your hardest problems",
+     "what": "Google DeepMind 宣布向开发者、企业及用户开放最新前沿模型 Gemini 4 Argon。",
+     "why": "谷歌顶级前沿模型正式开放可用，涉及工程代码与复杂工作流，具备极高视频选题价值。",
+     "category": "AI 模型",
+     "relevance": 95,
+     "url": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+     "tier": "T1",
+     "tier_label": "官方一手",
+     "source": "RSS · AI 官方博客 · Google DeepMind News",
+     "source_key": "rss_feeds:Google DeepMind News",
+     "platforms": [
+      "rss"
+     ],
+     "sources": 2,
+     "reports": 4,
+     "official": true,
+     "follow_up": false,
+     "own_move": true,
+     "importance": 118,
+     "developments": [
+      {
+       "event_id": "14eb1418338349da8a9ad5b18bca1373",
+       "title": "负责任且安全地开发 Gemini 4 Argon",
+       "url": "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
+       "platforms": [
+        "rss"
+       ],
+       "tier": "T1"
+      }
+     ]
+    },
+    {
+     "story_id": "995370ebf3e34115953fe935685d71e5",
+     "event_id": "96095b9f22e242b5b930fc129603e8ba",
+     "title": "Meta 发布开源权重前沿多模态 MoE 模型 Muse Spark Open",
+     "original_title": "Welcome Muse Spark Open: open-weight frontier multimodal mixture-of-experts model from Meta",
+     "what": "仅凭标题：Meta 推出了开源权重的多模态混合专家架构（MoE）前沿模型 Muse Spark Open。",
+     "why": "Meta 出品的开源权重多模态 MoE 前沿大模型，是开源 AI 领域的重磅焦点，极具选题价值。",
+     "category": "AI 模型",
+     "relevance": 95,
+     "url": "https://huggingface.co/blog/meta-muse-spark-open",
+     "tier": "T1",
+     "tier_label": "官方一手",
+     "source": "RSS · AI 官方博客 · Hugging Face - Blog",
+     "source_key": "rss_feeds:Hugging Face - Blog",
+     "platforms": [
+      "rss"
+     ],
+     "sources": 1,
+     "reports": 1,
+     "official": true,
+     "follow_up": false,
+     "own_move": true,
+     "importance": 114,
+     "developments": []
+    },
+    {
+     "story_id": "334c4cc856a84996a0ba8661c3f4ef08",
+     "event_id": "28b58f8ae9b44ed6bd76ae4888661fd5",
+     "title": "Third Moment Research 运行超万个 Agent 长达 36 小时",
+     "original_title": "How Third Moment Research runs 10,000 agents for 36+ hours",
+     "what": "该 AI 实验室采用 GPT-6 Astra、GPT-6.1 Sol、Codex 和 Daybreak，构建能持续专注数天并在使用中自我提升的万级智能体系统。",
+     "why": "大规模智能体集群（10,000 agents）及 GPT-6 系列模型的超长时间运行实践，极具前沿 Agent 视频探讨价值。",
+     "category": "研究论文",
+     "relevance": 94,
+     "url": "https://openai.com/index/third-moment-research",
+     "tier": "T1",
+     "tier_label": "官方一手",
+     "source": "RSS · AI 官方博客 · OpenAI News",
+     "source_key": "rss_feeds:OpenAI News",
+     "platforms": [
+      "rss"
+     ],
+     "sources": 1,
+     "reports": 1,
+     "official": true,
+     "follow_up": false,
+     "own_move": true,
+     "importance": 114,
+     "developments": []
+    }
+   ],
+   "flash": [
+    {
+     "story_id": "043ee65dd66f49a5800769f17225e681",
+     "event_id": "da2d6f7cf7384ce0b3eb021449678e74",
+     "title": "Higgsfield 将 AI 视频时长拓展至10分钟以上",
+     "url": "https://openai.com/index/higgsfield-longer-videos-voice",
+     "tier": "T1",
+     "tier_label": "官方一手",
+     "source": "RSS · AI 官方博客 · OpenAI News",
+     "platforms": [
+      "rss"
+     ],
+     "sources": 1,
+     "follow_up": false,
+     "importance": 114,
+     "reason": "source_cap",
+     "developments": []
+    },
+    {
+     "story_id": "4b2a34b735ec4cb68a39ee6cbfe691ce",
+     "event_id": "c3d870e49b8348f0a4ab1abcf16015a9",
+     "title": "FLUX.3 Image Klein 图像生成模型接入 Diffusers 库",
+     "url": "https://huggingface.co/blog/flux-3",
+     "tier": "T1",
+     "tier_label": "官方一手",
+     "source": "RSS · AI 官方博客 · Hugging Face - Blog",
+     "platforms": [
+      "rss"
+     ],
+     "sources": 1,
+     "follow_up": false,
+     "importance": 114,
+     "reason": "source_cap",
+     "developments": []
+    }
+   ],
+   "stats": {
+    "reports": 129,
+    "stories": 126,
+    "entries": 32
+   }
+  }
+ },
+ "brief": {
+  "id": "bf174f4919334487af121a4a0f90511e",
+  "created_at": "2026-10-19T02:49:52.693109+00:00",
+  "model_name": "antigravity/gemini-3.8-flash",
+  "content_json": {
+   "headline": "Gemini 4 Argon正式开放且落地具身智能，DeepSeek新模型引爆热议，Agent自主进化持续推进。",
+   "window_hours": 48,
+   "candidate_count": 120,
+   "candidate_ids": [
+    "3a3bedf69dee496a8913de0173c1d906",
+    "9ff74741d9bc498fa08bef8cb24b2f22",
+    "dfd18b9df44a43199dd984c12f583587",
+    "451af4f1ac2844419a585a1d54a2d7a6",
+    "679684dc409b449c8bf23f03f98705ce",
+    "10548b8272014bcb8f3dad984f0ad330",
+    "3e232fb9964d41bc94d981c2a42031c7",
+    "d3f1241557064b2598b619b0cbe45747",
+    "4cdfa2ca1d174ad7808c5bea630a5210",
+    "c9613cc9e7864eb7be060023df8cbefe",
+    "4db064faba8c4c7783d2423fca2f834f",
+    "6d58a656a0d24ca3a028f7fcf832bd4c",
+    "0379cbecef984a889ea219d554f8439c",
+    "1453957c944c49c6ad8edb072626c347",
+    "3fc0911593204cdd8cd75ec2983f9ebb",
+    "331bdda9a5484127a2554856cc49b9ca",
+    "6a009eac321b4e9f86c550df9b895266",
+    "3becada872974e1cae288c1fd940edec",
+    "42e0819f9fa34bfeb4c93987630cf906",
+    "225894d592f3435cb07f9833b3f7630c",
+    "1aae990427774c5ab4582bf663350cea",
+    "76f9a4151ead407393a346530448e5a5",
+    "96095b9f22e242b5b930fc129603e8ba",
+    "6f36262824264c9e9a7b698c2243fe82",
+    "ed1c456b014c4d9dbd1711957912cbdf",
+    "50bfc662eb0d40f28794599984b8fc48",
+    "039080b2ab9547498dc5ce20c1414803",
+    "c3d870e49b8348f0a4ab1abcf16015a9",
+    "3b25f358724b4ddd9468aa2717a137d8",
+    "8d0e7bdd00fe4c74b4e3a53caca08c32",
+    "6790b95959a14e07ad6b5db96e3bab1b",
+    "97642d6c3dc94de090ad7f218fd0551b",
+    "3db34a7e06b84084bdea9f89a38913bb",
+    "cbe77269649443119901a68c1166eb6d",
+    "87f0711d148046c99afc29b1df86b6e4",
+    "0aaade2cb64448cca59f101925db559e",
+    "5cd781a4017645fb8ce26178066ac675",
+    "1921fd7d5b0746e9b0579ee9a3ea006a",
+    "79b0d662dc77495bb0b78108d8ee6e37",
+    "28b58f8ae9b44ed6bd76ae4888661fd5",
+    "57320ead2dee45498f584c7263a037e9",
+    "8fa770f2c92d4e09acbef4e9aedb2e9c",
+    "06de35ed690f4419a5001a668f26af27",
+    "bd347a3d7f2f4dc19903d090bfd93ba1",
+    "ca9873681cc242708d2cc18e909cb80e",
+    "0d406b6591f94a7d89475a85261d7f0d",
+    "eb86819ddf9d4e45b87a592316bbb0a1",
+    "e0ffd0e4384541ecb3b880bb4da114d1",
+    "b44d3920b2944dc79abb6cd74b182489",
+    "a48c0cac69ff40e0b435ccbc93b00db0",
+    "5cd265be699c4be0a85b14fbc21551f5",
+    "81a4de2d2ac14c4c99001417c50bed74",
+    "80b473955cba4dd1a2dc35887365a093",
+    "14eb1418338349da8a9ad5b18bca1373",
+    "aac75c74fabf4b279f450e73d7a19f82",
+    "c441e9bdea3846ec93797e672c6fcebc",
+    "adb03fed23c4458484ad1a2b2d1aa251",
+    "d4dbea014dd24931a31910aa10902acc",
+    "de1b68e3663a40209fcb0af313c0a0c7",
+    "4cffaa9d35344f7e926fb90f14e33be2",
+    "26d3b16a7a1b43b38577aa4d33e962fd",
+    "d14a9015ad4848158ea36ea61ea59e3d",
+    "5dfbbfb6fb0241ed935155d62df77627",
+    "cafa16b2f97543fc8f621c5cac0f96f1",
+    "de9e2b1d7a0d4af48fb9a4b9f0dda6ad",
+    "34155258b49a49ba9e038cee2891f848",
+    "72ba962e65cb47a190178eaf319cc34f",
+    "e566b9d561b94a31bc7c63e05dd64d0f",
+    "da2d6f7cf7384ce0b3eb021449678e74",
+    "5702c260d61546bfb8a5cdebb72760d4",
+    "d5ce36420cfc4f71b21cc1ed05701c51",
+    "d06e34cd5178437980b9501d64d0ad67",
+    "a497c8076f0448e4a773f2b93c516ab5",
+    "a36b4ace4b0941408639303869565380",
+    "2503b601f8c74ffe82c747e9015b26d1",
+    "ee256298daad4e0b9cf10043c82043c6",
+    "cc75086eecad4544acc439a899bdaa22",
+    "a0de3425fab944bb9fbcad284ee44304",
+    "a61455ec1b114a73933afad5ba03c07c",
+    "3d5bfb0988fc41aeb2174974302e0662",
+    "24f0b89708cb417f9e7694b2f18e2296",
+    "0cb521cdb53048489b95e82293a6ecc1",
+    "3b7382658611434c91b81e975781f9e6",
+    "5fe9452d0a6847ae9df93bb20d30e6cd",
+    "d3d9118428304c5aa996dc5a6be4027c",
+    "41b9a71a5685406f821a9fb14b91f358",
+    "55a0d6254b6c455ab9a467c500a9db7c",
+    "a77cdf80d3eb45528fe82ca002940b8a",
+    "c238a8ba2940420bb92c127a9e927e09",
+    "7535943f6ee04055bd7a00284230afab",
+    "767a48afceb945e0b9c53979b87e0b54",
+    "6c3b33f942914a2295d04e0895740e70",
+    "96b57003111c4decb3c9cbd534a3811c",
+    "7674e4dbd8ea4ade8f81797362a806e6",
+    "0d9424a5e3444d748e5680450c8c556a",
+    "5f5a0e56517741cf87e170830883e583",
+    "52aa98cb886c4eeabf09d5881570886f",
+    "b8b1db011e06476fa13c91a4995630f6",
+    "c5750be0dafb49c28534f658591dd27f",
+    "b650de18f9544175b6cb9d3618898732",
+    "f1aa5e1854b4422d9aaf2c1558cf5a96",
+    "cc6550bf039a47ab869e83ddc9c7ca35",
+    "f4a696acd9444da9b273226cfdc63a34",
+    "c9fb0d2617a648cdb7179788687b993d",
+    "886674847c7e4ea9a6f3f83ab45a952a",
+    "92d32e2f544142c794604524f59a89be",
+    "c3c14f1290574b3ea8b08be673c343a7",
+    "9b265e6072c548bbaba233cd6c23494e",
+    "dccf3102fff4430288b9d15c7345bfe6",
+    "53d760db68b44f11a20825f6ed8ce64d",
+    "ba8d14d8a3bd4dd7ab9a7198d4f4a64b",
+    "91431fddb1bf4d379d1101c226e17643",
+    "52d43f1207204905883c02b19ce718b0",
+    "0ef229ccea7f42cd813f21f2b35e416a",
+    "e2e5206620c244638507e649a11c72f0",
+    "b75298538fbe44e18f9d75ee78ed92a0",
+    "8fd5d7c327114e8c9e86324460e5e280",
+    "be24fdcbcf9e4963b627598fe30aa1f6",
+    "c82d3391168b41b2a9c5a16627d66a9b",
+    "3aae3b1a60324eaab722417dd8704886"
+   ],
+   "platforms": [
+    "bilibili",
+    "hackernews",
+    "huggingface",
+    "instagram",
+    "reddit",
+    "rss",
+    "tiktok",
+    "v2ex",
+    "x",
+    "youtube",
+    "zhihu"
+   ],
+   "topics": [
+    {
+     "title": "Google DeepMind 正式开放前沿模型 Gemini 4 Argon",
+     "summary": "Google DeepMind 宣布向开发者、企业及多方用户开放 Gemini 4 Argon。该模型具备物理理解、代码生成及具身推理能力，仅通过观看视频完成物理映射与代码仿真，教会 Apollo 人形机器人投沙包连续命中，并具备配套的安全开发机制与网络防御能力。",
+     "why": "展示了大模型结合具身智能与物理仿真的前沿进展，一手官方重磅发布，契合AI前沿选题。",
+     "signals_note": "DeepMind官方在Instagram获3169赞92评，多条RSS官方通告位列前茅。",
+     "angles": [
+      "视频教会机器人投沙包的原理",
+      "Gemini 4 物理与具身推理实测",
+      "前沿多模态模型的安全防御策略"
+     ],
+     "value": "高",
+     "score": 96,
+     "category": "AI 模型",
+     "event_ids": [
+      "ed1c456b014c4d9dbd1711957912cbdf",
+      "de1b68e3663a40209fcb0af313c0a0c7"
+     ],
+     "lead_event_id": "ed1c456b014c4d9dbd1711957912cbdf"
+    },
+    {
+     "title": "DeepSeek-V4.1-Flash 引发低成本与能力热议",
+     "summary": "DeepSeek-V4.1-Flash 宣称低成本具备前沿 AI 能力。有开发者分享实测其在代码与 Agent 测试中的表现并用于通宵自主开发开源项目；同时社区针对网传其模型指纹测出 GPT-6 Astra 展开原理探究与热烈讨论。",
+     "why": "国产低成本前沿模型备受关注，涉及实际代码Agent能力与指纹争议，讨论热度极高。",
+     "signals_note": "X探索新闻榜登顶且帖数达5.7万，知乎热榜第11位热度达112万。",
+     "angles": [
+      "Flash实测：能否通宵自主写代码",
+      "网传模型指纹测出GPT-6探讨",
+      "低成本大模型的Agent性能实操"
+     ],
+     "value": "高",
+     "score": 93,
+     "category": "AI 模型",
+     "event_ids": [
+      "451af4f1ac2844419a585a1d54a2d7a6",
+      "81a4de2d2ac14c4c99001417c50bed74"
+     ],
+     "lead_event_id": "451af4f1ac2844419a585a1d54a2d7a6"
+    }
+   ]
+  }
+ },
+ "events": [
+  {
+   "id": "08b0bff8b2534fa2a13aee512e1a7c5d",
+   "canonical_url": "https://www.zhihu.com/question/2094636010722411929",
+   "title": "特朗普新任白宫发言人上任仅5天就被解雇，创下史上最短纪录，为什么会这样？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "特朗普新任白宫发言人上任5天遭解雇",
+    "what": "新任白宫发言人凯蒂·扎卡里亚上任仅5天即被特朗普解职，创下白宫发言人最短任期纪录。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "特朗普",
+     "白宫发言人",
+     "国际政治"
+    ],
+    "entities": [
+     "特朗普"
+    ],
+    "basis": "summary",
+    "input_hash": "59f5d8dad96eb473",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.223758+00:00"
+   }
+  },
+  {
+   "id": "28b58f8ae9b44ed6bd76ae4888661fd5",
+   "canonical_url": "https://openai.com/index/third-moment-research",
+   "title": "How Third Moment Research runs 10,000 agents for 36+ hours",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "insight_json": {
+    "title_zh": "Third Moment Research 运行超万个 Agent 长达 36 小时",
+    "what": "该 AI 实验室采用 GPT-6 Astra、GPT-6.1 Sol、Codex 和 Daybreak，构建能持续专注数天并在使用中自我提升的万级智能体系统。",
+    "why": "大规模智能体集群（10,000 agents）及 GPT-6 系列模型的超长时间运行实践，极具前沿 Agent 视频探讨价值。",
+    "category": "研究论文",
+    "relevance": 94,
+    "tags": [
+     "Agent集群",
+     "GPT-6 Astra",
+     "GPT-6.1 Sol",
+     "Codex"
+    ],
+    "entities": [
+     "Third Moment Research",
+     "OpenAI",
+     "GPT-6 Astra",
+     "GPT-6.1 Sol",
+     "Codex"
+    ],
+    "basis": "summary",
+    "input_hash": "2febb365ff3e266d",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-18T20:33:17.359188+00:00"
+   }
+  },
+  {
+   "id": "3348b917a6f34ec2b4498b2a664e44fb",
+   "canonical_url": "https://www.zhihu.com/question/8773201177",
+   "title": "为什么中餐的做法明明比日本料理繁复的多，国际上高端日料店却反而比高端中餐馆多？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "高端日料店与高端中餐馆国际分布差异讨论",
+    "what": "仅凭标题：探讨中餐做法繁复但国际上高端日料店数量反倒多于高端中餐馆的原因。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "餐饮文化",
+     "商业模式",
+     "中餐日料"
+    ],
+    "entities": [],
+    "basis": "title_only",
+    "input_hash": "5cab565895cc86de",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.224273+00:00"
+   }
+  },
+  {
+   "id": "3be09e729e5244419570c1db9e85473a",
+   "canonical_url": "https://www.zhihu.com/question/2040820713528021887",
+   "title": "同事保胎请假，我接手她的工作，回来后不但没感谢，还各种挑刺，这是为什么？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "同事保胎请假交接工作后遭挑刺引热议",
+    "what": "职场用户分享替保胎请假同事完成工作后反而遭到对方挑刺与质疑的经历讨论。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "职场",
+     "人际关系",
+     "日常交流"
+    ],
+    "entities": [],
+    "basis": "summary",
+    "input_hash": "352f07491a153006",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.223142+00:00"
+   }
+  },
+  {
+   "id": "451af4f1ac2844419a585a1d54a2d7a6",
+   "canonical_url": "https://x.com/i/trending/2111327266781491694",
+   "title": "DeepSeek-V4.1-Flash Delivers Frontier AI Power at Low Cost",
+   "first_seen_at": "2026-10-19T01:32:38.776044+00:00",
+   "insight_json": {
+    "title_zh": "DeepSeek-V4.1-Flash 以低成本提供前沿 AI 能力",
+    "what": "仅凭标题：关于 DeepSeek-V4.1-Flash 宣称低成本具备前沿 AI 能力的新闻。",
+    "why": "DeepSeek 新模型动态，位列新闻榜第一且推文达 5.7 万，与频道 AI 方向高度契合，极具选题价值。",
+    "category": "AI 模型",
+    "relevance": 95,
+    "tags": [
+     "DeepSeek",
+     "前沿模型",
+     "低成本"
+    ],
+    "entities": [
+     "DeepSeek",
+     "DeepSeek-V4.1-Flash"
+    ],
+    "basis": "title_only",
+    "input_hash": "ffd27e0c6e788a67",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:34:56.979465+00:00"
+   }
+  },
+  {
+   "id": "52d43f1207204905883c02b19ce718b0",
+   "canonical_url": "https://www.zhihu.com/question/2095253692450435918",
+   "title": "如何评价张雪机车德比斯获年度亚军，张雪机车夺制造商年度第 3 名？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "张雪机车获WSBK年度第3名及车手亚军",
+    "what": "中国摩托车制造商张雪机车在2026世界超级摩托车锦标赛中斩获车手年度亚军和制造商年度第三。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 10,
+    "tags": [
+     "张雪机车",
+     "WSBK",
+     "摩托车赛事"
+    ],
+    "entities": [
+     "张雪机车"
+    ],
+    "basis": "summary",
+    "input_hash": "c1d75ef918feeb27",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.222596+00:00"
+   }
+  },
+  {
+   "id": "569cbdf5f2594e0f931518e418804a72",
+   "canonical_url": "https://www.zhihu.com/question/2094799335233775598",
+   "title": "如何看待代驾称喝酒顾客为赖50元等候费骂人，被其反手举报改装+酒驾+违停，车主最终一共被罚2200元？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "代驾因等候费纠纷反手举报顾客酒驾违停",
+    "what": "代驾与顾客因50元等候费发生纠纷遭辱骂后，举报对方私自改装及后续酒驾，致车主被罚2200元。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "代驾",
+     "社会纠纷",
+     "交通法规"
+    ],
+    "entities": [],
+    "basis": "summary",
+    "input_hash": "40e89f8304fa0a37",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.223758+00:00"
+   }
+  },
+  {
+   "id": "5cd781a4017645fb8ce26178066ac675",
+   "canonical_url": "https://www.zhihu.com/question/2094251044960211894",
+   "title": "谷歌将 TPU AI芯片送入太空，每次执行约15分钟运算，之后必须暂停散热，太空算力中心前景如何？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "谷歌将TPU芯片送入太空测试在轨运算与散热",
+    "what": "谷歌太空AI计划原型卫星入轨，搭载4枚自研TPU芯片以验证其在真空辐射环境下的运行耐受性。",
+    "why": "谷歌探索太空算力与TPU在轨运行，属于前沿AI硬件与基础设施演进，极具科技视频选题价值。",
+    "category": "行业动态",
+    "relevance": 85,
+    "tags": [
+     "谷歌",
+     "TPU",
+     "太空算力",
+     "芯片"
+    ],
+    "entities": [
+     "谷歌",
+     "TPU",
+     "SpaceX",
+     "Planet Labs"
+    ],
+    "basis": "summary",
+    "input_hash": "2102711c909d41fa",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.224801+00:00"
+   }
+  },
+  {
+   "id": "7a38bbecde374957a490e276c8919b3b",
+   "canonical_url": "https://www.zhihu.com/question/2094884581296162749",
+   "title": "陈奕迅开启重录旧唱片「现场录音式演唱会」，要求封存手机且禁止跟唱鼓掌，如何看待这一观演规定？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "陈奕迅办现场录音式演唱会并禁止手机鼓掌",
+    "what": "陈奕迅宣布举办26场现场公开录音演唱会，为保证录音质量严禁摄影录像并要求封存手机与禁止鼓掌。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "陈奕迅",
+     "演唱会",
+     "音乐"
+    ],
+    "entities": [
+     "陈奕迅"
+    ],
+    "basis": "summary",
+    "input_hash": "bf09dc8b0b645dfa",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.223142+00:00"
+   }
+  },
+  {
+   "id": "81a4de2d2ac14c4c99001417c50bed74",
+   "canonical_url": "https://www.v2ex.com/t/1249671",
+   "title": "DeepSeek-V4.1-Flash-1017 发布了，今晚我让它通宵写代码（Day 4）",
+   "first_seen_at": "2026-10-18T12:32:50.836535+00:00",
+   "insight_json": {
+    "title_zh": "开发者实测DeepSeek-V4.1-Flash-1017通宵编写代码",
+    "what": "开发者分享新发布的DeepSeek-V4.1-Flash-1017在代码与Agent测试中的表现，并将其用于通宵自主开发开源项目。",
+    "why": "展示了国产大模型在真实编程与自动化Agent场景下的落地尝试，契合AI编程与Agent开发方向。",
+    "category": "开源项目",
+    "relevance": 85,
+    "tags": [
+     "DeepSeek",
+     "AI编程",
+     "Agent",
+     "开源项目"
+    ],
+    "basis": "summary",
+    "input_hash": "ac68168ba4708b0c",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-18T12:33:57.301970+00:00"
+   }
+  },
+  {
+   "id": "83c66906caae44f5bfe4973311786de0",
+   "canonical_url": "https://www.zhihu.com/question/2095160978170181329",
+   "title": "前护士张水华破赛会纪录夺得西马冠军，如何评价她的表现？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "前护士张水华打破赛会纪录夺得西马冠军",
+    "what": "转型职业跑者的前护士张水华在2026西安马拉松赛以2时29分07秒打破赛会纪录夺得女子冠军。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "张水华",
+     "西安马拉松",
+     "体育"
+    ],
+    "entities": [
+     "张水华"
+    ],
+    "basis": "summary",
+    "input_hash": "94193807ad2ddff7",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.224801+00:00"
+   }
+  },
+  {
+   "id": "8fd5d7c327114e8c9e86324460e5e280",
+   "canonical_url": "https://www.zhihu.com/question/2090011710354633282",
+   "title": "法国千所学校抗议演变成暴力骚乱，背后深层原因是什么？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "法国千所学校抗议演变成暴力骚乱",
+    "what": "法国因生活成本等问题爆发抗议并演变成暴力冲突，马克龙发表讲话谴责暴力并宣布应对措施。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 5,
+    "tags": [
+     "法国",
+     "抗议示威",
+     "国际时政"
+    ],
+    "entities": [],
+    "basis": "summary",
+    "input_hash": "8dbd3e56ffb47253",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.221395+00:00"
+   }
+  },
+  {
+   "id": "96095b9f22e242b5b930fc129603e8ba",
+   "canonical_url": "https://huggingface.co/blog/meta-muse-spark-open",
+   "title": "Welcome Muse Spark Open: open-weight frontier multimodal mixture-of-experts model from Meta",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "insight_json": {
+    "title_zh": "Meta 发布开源权重前沿多模态 MoE 模型 Muse Spark Open",
+    "what": "仅凭标题：Meta 推出了开源权重的多模态混合专家架构（MoE）前沿模型 Muse Spark Open。",
+    "why": "Meta 出品的开源权重多模态 MoE 前沿大模型，是开源 AI 领域的重磅焦点，极具选题价值。",
+    "category": "AI 模型",
+    "relevance": 95,
+    "tags": [
+     "Meta",
+     "Muse Spark Open",
+     "MoE",
+     "多模态"
+    ],
+    "entities": [
+     "Meta",
+     "Muse Spark Open",
+     "Hugging Face"
+    ],
+    "basis": "title_only",
+    "input_hash": "a7379d8c8f86714a",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-18T20:33:17.358185+00:00"
+   }
+  },
+  {
+   "id": "be24fdcbcf9e4963b627598fe30aa1f6",
+   "canonical_url": "https://www.zhihu.com/question/2093820630932244319",
+   "title": "南大教授孙智伟自掏工资悬赏解题并提出上千个猜想，这对数学研究有何价值？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "南大教授孙智伟自掏工资悬赏解题提上千猜想",
+    "what": "南京大学数学教授孙智伟自掏工资设立悬赏解题，并提出上千个数学猜想引发对其研究价值的讨论。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 20,
+    "tags": [
+     "数学研究",
+     "学术猜想",
+     "高校学者"
+    ],
+    "entities": [
+     "孙智伟"
+    ],
+    "basis": "summary",
+    "input_hash": "0ca221e7991a9493",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.224801+00:00"
+   }
+  },
+  {
+   "id": "d14a9015ad4848158ea36ea61ea59e3d",
+   "canonical_url": "https://www.zhihu.com/question/13453602540",
+   "title": "Deepseek对百度搜索的冲击有多大？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "DeepSeek对百度搜索冲击的讨论",
+    "what": "仅凭标题：讨论AI模型DeepSeek的出现对百度传统搜索引擎业务产生的冲击与影响程度。",
+    "why": "涉及国产代表性AI模型DeepSeek与国内搜索巨头竞争格局，是创作者关注的AI应用生态热点。",
+    "category": "AI 模型",
+    "relevance": 75,
+    "tags": [
+     "DeepSeek",
+     "百度搜索",
+     "AI搜索",
+     "大模型"
+    ],
+    "entities": [
+     "DeepSeek",
+     "百度"
+    ],
+    "basis": "title_only",
+    "input_hash": "588cac3e84dc259f",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.225313+00:00"
+   }
+  },
+  {
+   "id": "de1b68e3663a40209fcb0af313c0a0c7",
+   "canonical_url": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+   "title": "Gemini 4 Argon: Built to solve your hardest problems",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "insight_json": {
+    "title_zh": "Gemini 4 Argon：专为解决最棘手问题而打造",
+    "what": "Google DeepMind 宣布向开发者、企业及用户开放最新前沿模型 Gemini 4 Argon。",
+    "why": "谷歌顶级前沿模型正式开放可用，涉及工程代码与复杂工作流，具备极高视频选题价值。",
+    "category": "AI 模型",
+    "relevance": 95,
+    "tags": [
+     "Gemini 4 Argon",
+     "Google DeepMind",
+     "前沿模型",
+     "模型发布"
+    ],
+    "entities": [
+     "Google DeepMind",
+     "Gemini 4 Argon"
+    ],
+    "basis": "summary",
+    "input_hash": "04eccfeead830406",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-18T20:34:14.870199+00:00"
+   }
+  },
+  {
+   "id": "ed1c456b014c4d9dbd1711957912cbdf",
+   "canonical_url": "https://www.instagram.com/reel/Deev_H_xAcW/",
+   "title": "Gemini 4 Argon taught a robot to play cornhole just by watching a video.",
+   "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+   "insight_json": {
+    "title_zh": "Gemini 4 Argon 凭视频教会 Apollo 机器人投沙包",
+    "what": "Gemini 4 Argon 仅通过观看视频完成物理映射与代码仿真，教会 Apollo 人形机器人连续命中目标。",
+    "why": "视频生成物理仿真的重大技术成果，将传统数周建模缩短至几小时，具身智能领域爆款选题。",
+    "category": "AI 模型",
+    "relevance": 95,
+    "tags": [
+     "Gemini 4 Argon",
+     "Google DeepMind",
+     "具身智能",
+     "人形机器人"
+    ],
+    "entities": [
+     "Gemini 4 Argon",
+     "Google DeepMind",
+     "Apptronik",
+     "Apollo"
+    ],
+    "basis": "summary",
+    "input_hash": "baac935b69ad7c69",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:39:47.784310+00:00"
+   }
+  },
+  {
+   "id": "fa3d36cf1caa4ad790180cc59e143739",
+   "canonical_url": "https://www.zhihu.com/question/2095381840173471314",
+   "title": "如何看待S16瑞士轮首轮抽签结果，IG首战GEN，TES遭遇 HLE？",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "insight_json": {
+    "title_zh": "英雄联盟S16瑞士轮首轮抽签结果出炉",
+    "what": "电竞英雄联盟S16瑞士轮首轮抽签结果公布，包含IG对阵GEN、TES对阵HLE等对局安排。",
+    "why": "",
+    "category": "大众热点",
+    "relevance": 10,
+    "tags": [
+     "英雄联盟",
+     "S16",
+     "电子竞技"
+    ],
+    "entities": [
+     "IG",
+     "GEN",
+     "TES",
+     "HLE"
+    ],
+    "basis": "summary",
+    "input_hash": "365f062603f6c144",
+    "model": "antigravity/gemini-3.8-flash",
+    "processed_at": "2026-10-19T01:33:40.224273+00:00"
+   }
+  }
+ ],
+ "signals": [
+  {
+   "platform": "zhihu",
+   "external_id": "2094636010722411929",
+   "canonical_url": "https://www.zhihu.com/question/2094636010722411929",
+   "title": "特朗普新任白宫发言人上任仅5天就被解雇，创下史上最短纪录，为什么会这样？",
+   "published_at": "2026-10-16T19:49:01+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "08b0bff8b2534fa2a13aee512e1a7c5d"
+  },
+  {
+   "platform": "rss",
+   "external_id": "https://openai.com/index/third-moment-research",
+   "canonical_url": "https://openai.com/index/third-moment-research",
+   "title": "How Third Moment Research runs 10,000 agents for 36+ hours",
+   "published_at": "2026-10-14T07:00:00+00:00",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "byline": "OpenAI News",
+   "tier": "T1",
+   "event_id": "28b58f8ae9b44ed6bd76ae4888661fd5"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "8773201177",
+   "canonical_url": "https://www.zhihu.com/question/8773201177",
+   "title": "为什么中餐的做法明明比日本料理繁复的多，国际上高端日料店却反而比高端中餐馆多？",
+   "published_at": "2025-01-05T05:34:12+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "3348b917a6f34ec2b4498b2a664e44fb"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2040820713528021887",
+   "canonical_url": "https://www.zhihu.com/question/2040820713528021887",
+   "title": "同事保胎请假，我接手她的工作，回来后不但没感谢，还各种挑刺，这是为什么？",
+   "published_at": "2026-05-21T07:46:14+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "3be09e729e5244419570c1db9e85473a"
+  },
+  {
+   "platform": "x",
+   "external_id": "story:2111327266781491694",
+   "canonical_url": "https://x.com/i/trending/2111327266781491694",
+   "title": "DeepSeek-V4.1-Flash Delivers Frontier AI Power at Low Cost",
+   "published_at": null,
+   "first_seen_at": "2026-10-19T01:32:38.776044+00:00",
+   "byline": "X 探索 · News",
+   "tier": "HOT",
+   "event_id": "451af4f1ac2844419a585a1d54a2d7a6"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2095253692450435918",
+   "canonical_url": "https://www.zhihu.com/question/2095253692450435918",
+   "title": "如何评价张雪机车德比斯获年度亚军，张雪机车夺制造商年度第 3 名？",
+   "published_at": "2026-10-18T12:43:28+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "52d43f1207204905883c02b19ce718b0"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2094799335233775598",
+   "canonical_url": "https://www.zhihu.com/question/2094799335233775598",
+   "title": "如何看待代驾称喝酒顾客为赖50元等候费骂人，被其反手举报改装+酒驾+违停，车主最终一共被罚2200元？",
+   "published_at": "2026-10-17T06:38:01+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "569cbdf5f2594e0f931518e418804a72"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2094251044960211894",
+   "canonical_url": "https://www.zhihu.com/question/2094251044960211894",
+   "title": "谷歌将 TPU AI芯片送入太空，每次执行约15分钟运算，之后必须暂停散热，太空算力中心前景如何？",
+   "published_at": "2026-10-15T18:19:18+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "5cd781a4017645fb8ce26178066ac675"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2094884581296162749",
+   "canonical_url": "https://www.zhihu.com/question/2094884581296162749",
+   "title": "陈奕迅开启重录旧唱片「现场录音式演唱会」，要求封存手机且禁止跟唱鼓掌，如何看待这一观演规定？",
+   "published_at": "2026-10-17T12:16:45+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "7a38bbecde374957a490e276c8919b3b"
+  },
+  {
+   "platform": "v2ex",
+   "external_id": "1249671",
+   "canonical_url": "https://www.v2ex.com/t/1249671",
+   "title": "DeepSeek-V4.1-Flash-1017 发布了，今晚我让它通宵写代码（Day 4）",
+   "published_at": "2026-10-17T16:25:08+00:00",
+   "first_seen_at": "2026-10-18T12:32:50.836535+00:00",
+   "byline": "程序员",
+   "tier": "T2",
+   "event_id": "81a4de2d2ac14c4c99001417c50bed74"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2095160978170181329",
+   "canonical_url": "https://www.zhihu.com/question/2095160978170181329",
+   "title": "前护士张水华破赛会纪录夺得西马冠军，如何评价她的表现？",
+   "published_at": "2026-10-18T06:35:03+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "83c66906caae44f5bfe4973311786de0"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2090011710354633282",
+   "canonical_url": "https://www.zhihu.com/question/2090011710354633282",
+   "title": "法国千所学校抗议演变成暴力骚乱，背后深层原因是什么？",
+   "published_at": "2026-10-04T01:33:42+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "8fd5d7c327114e8c9e86324460e5e280"
+  },
+  {
+   "platform": "rss",
+   "external_id": "https://huggingface.co/blog/meta-muse-spark-open",
+   "canonical_url": "https://huggingface.co/blog/meta-muse-spark-open",
+   "title": "Welcome Muse Spark Open: open-weight frontier multimodal mixture-of-experts model from Meta",
+   "published_at": "2026-10-15T00:00:00+00:00",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "byline": "Hugging Face - Blog",
+   "tier": "T1",
+   "event_id": "96095b9f22e242b5b930fc129603e8ba"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2093820630932244319",
+   "canonical_url": "https://www.zhihu.com/question/2093820630932244319",
+   "title": "南大教授孙智伟自掏工资悬赏解题并提出上千个猜想，这对数学研究有何价值？",
+   "published_at": "2026-10-14T13:48:59+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "be24fdcbcf9e4963b627598fe30aa1f6"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "13453602540",
+   "canonical_url": "https://www.zhihu.com/question/13453602540",
+   "title": "Deepseek对百度搜索的冲击有多大？",
+   "published_at": "2025-02-26T09:44:00+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "d14a9015ad4848158ea36ea61ea59e3d"
+  },
+  {
+   "platform": "rss",
+   "external_id": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+   "canonical_url": "https://deepmind.google/blog/introducing-gemini-4-argon/",
+   "title": "Gemini 4 Argon: Built to solve your hardest problems",
+   "published_at": "2026-10-13T16:01:52+00:00",
+   "first_seen_at": "2026-10-18T12:32:49.378966+00:00",
+   "byline": "Google DeepMind News",
+   "tier": "T1",
+   "event_id": "de1b68e3663a40209fcb0af313c0a0c7"
+  },
+  {
+   "platform": "instagram",
+   "external_id": "Deev_H_xAcW",
+   "canonical_url": "https://www.instagram.com/reel/Deev_H_xAcW/",
+   "title": "Gemini 4 Argon taught a robot to play cornhole just by watching a video.",
+   "published_at": "2026-10-14T15:57:39+00:00",
+   "first_seen_at": "2026-10-19T01:30:08.585022+00:00",
+   "byline": "@googledeepmind",
+   "tier": "T1",
+   "event_id": "ed1c456b014c4d9dbd1711957912cbdf"
+  },
+  {
+   "platform": "zhihu",
+   "external_id": "2095381840173471314",
+   "canonical_url": "https://www.zhihu.com/question/2095381840173471314",
+   "title": "如何看待S16瑞士轮首轮抽签结果，IG首战GEN，TES遭遇 HLE？",
+   "published_at": "2026-10-18T21:12:41+00:00",
+   "first_seen_at": "2026-10-19T01:32:43.032988+00:00",
+   "byline": null,
+   "tier": "HOT",
+   "event_id": "fa3d36cf1caa4ad790180cc59e143739"
+  }
+ ]
+}

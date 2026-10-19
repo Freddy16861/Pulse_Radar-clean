@@ -36,6 +36,16 @@ X（`xapi`）：凭据优先取环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`�
 
 `raw_signals(platform, external_id)` 去重；多个来源榜单通过 snapshots 关联同一资源。相同 canonical URL 关联同一事件；保留各平台 signal、来源、run 与 snapshot。URL 只去常见跟踪参数，保留资源查询参数、路径大小写和协议。
 
+## 本机 RSS 输出
+
+`outfeeds.py`（结构借鉴 AIHOT `publication/feeds.ts`、`routes/feeds.ts`）。三类 RSS 2.0，`application/rss+xml; charset=utf-8`，GET 与 HEAD：
+
+- `/feed/daily.xml`：规则日报（daily_reports）与 AI 今日简报（briefs）各最近 30 期，一期一个 item，按生成时间倒序。guid `daily-<刊期>` / `brief-<id>`（isPermaLink=false），link 为本机首页，pubDate 为生成时间，category 为"规则日报"/"AI 今日简报"；description 里日报列正文（头条带说明与关注理由）和快讯，简报列每个话题的概要、为什么重要和引用原文链接。
+- `/feed/selected.xml`：近 7 天（按首次发现）已加工、未忽略、通过"旧文不刷屏"的事件里，AI 相关度达到其信源等级门槛的（`daily.THRESHOLDS`：T1 60、T1_5 65、T2 与热榜 76）；同一故事只留分数（相关度 + 等级加分，封顶 100）最高的一条；按发布时间（信号里最早的发布时间，没有则首次发现时间）倒序，最多 50 条。title 为中文标题，link 为原文，guid 为事件 id，category 为分类，description 为一句话说明、关注理由、相关度与来源、原标题和原文链接。
+- `/feed/category/<分类>.xml`：同上，只取该分类（8 个固定分类，路径里 URL 编码）；未知分类 404。
+
+ETag 为整份文档的 SHA-256 前缀（`"rss-…"`），If-None-Match 命中返回 304 空响应；`Cache-Control: private, max-age=300, must-revalidate`。文档里没有构建时间等随时间变化的字段，内容不变 ETag 就不变。频道与条目链接按请求的 base URL 生成（127.0.0.1 或 localhost）。路由走与其他接口相同的 `local_only` 中间件（Host 只允许 127.0.0.1/localhost，Origin 只允许本机前端，拒绝 cross-site），不加 CORS；服务只监听 127.0.0.1。`GET /api/feeds` 列出这些地址供设置页显示。
+
 ## 任务
 
 状态：queued → running → succeeded / partial / failed；queued → cancelled；running → cancelling → cancelled；进程重启后的 running/cancelling → interrupted。

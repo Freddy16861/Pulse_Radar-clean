@@ -20,6 +20,9 @@ PulseRadar adapts rules, prompt text and small algorithms from AIHOT
   packages/backend/src/sources/web-list.ts)
 - backend/app/cadence.py: judging a feed against its own rhythm (90-day publication days, median gap,
   at least 4 days, quiet for more than 4 gaps; unknown is not a failure) (docs/sources.md "抓取频率")
+- backend/app/outfeeds.py: the RSS output layout (daily issues as one item each with their entries,
+  selected and per-category feeds, CDATA bodies, non-permalink guids, an ETag over the document)
+  (packages/backend/src/publication/feeds.ts, apps/api/src/routes/feeds.ts)
 
 PulseRadar does not use AIHOT's name or logo, and none of its code is copied verbatim; the
 Python implementations are PulseRadar's own.

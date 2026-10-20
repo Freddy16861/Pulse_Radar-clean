@@ -14,7 +14,7 @@ def seed(spec):
         for i, (platform, entities, points) in enumerate(spec):
             first = (NOW - timedelta(hours=max(h for h, _ in points))).isoformat()
             event = Event(title=f'Item {i}', canonical_url=f'https://example.com/{i}', first_seen_at=first,
-                          insight_json={'title_zh': f'条目{i}', 'what': 'x', 'category': 'AI 模型', 'relevance': 50 + i, 'entities': entities})
+                          insight_json={'title_zh': f'条目{i}', 'what': 'x', 'category': 'AI 模型', 'relevance': 70 + i, 'entities': entities})
             signal = Signal(platform=platform, external_id=f'{platform}-{i}', canonical_url=f'https://example.com/{i}', title=f'Item {i}', published_at=datetime.now(timezone.utc).isoformat())
             s.add_all([event, signal]); s.flush()
             s.add(EventSignal(event_id=event.id, signal_id=signal.id))
@@ -107,3 +107,17 @@ def test_dashboard_series_volume_matrix_and_presence():
     assert matrix['platforms'] == ['github', 'hackernews'] and matrix['rows'][0]['key'] == 'deepseek' and matrix['rows'][0]['counts'] == [1, 1]
     assert data['long_running'][0]['id'] == ids[0] and data['long_running'][0]['presence'] == [1, 1]
     assert {e['id'] for e in data['latest']} == set(ids) and data['latest'][0]['platforms']
+
+def test_dashboard_leaves_out_gossip_and_counts_only_tech_and_ai():
+    # One tech story plus hot-list chatter: 大众热点, low relevance, not digested yet. Two platforms each so heat could list them.
+    keep, low, popular, raw = seed([('weibo', ['DeepSeek'], [(0.1, {'heat': 1})])] * 4)
+    with Session.begin() as s:
+        s.get(Event, low).insight_json = {**s.get(Event, low).insight_json, 'relevance': insights.min_relevance() - 1, 'entities': ['小天才']}
+        s.get(Event, popular).insight_json = {**s.get(Event, popular).insight_json, 'category': '大众热点', 'relevance': 90, 'entities': ['韩路']}
+        s.get(Event, raw).insight_json = None  # not digested yet
+    data = build()
+    assert [e['id'] for e in data['latest']] == [keep]
+    assert {e['id'] for e in data['long_running'] + data['momentum']} <= {keep}
+    assert data['volume'][0]['total'] == 1 and data['status']['events_in_window'] == 1
+    assert data['status']['collected_in_window'] == 4 and data['status']['filtered_out'] == 3
+    assert not {'小天才', '韩路'} & {k for r in data['rising'] for k in (r['key'], r['name'])}

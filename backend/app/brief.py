@@ -43,7 +43,9 @@ def candidates(s):
     ignored = select(Feedback.event_id).where(Feedback.action == 'ignored')
     rows = []
     # 旧文不刷屏: article entries without a trusted, recent publication time are not candidates.
-    for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff, Event.insight_json.is_not(None), ~Event.id.in_(ignored), event_listed())):
+    # Tech and AI only (topic.py): 大众热点 and low-relevance events are never offered to the brief.
+    from .topic import on_topic_sql
+    for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff, on_topic_sql(), ~Event.id.in_(ignored), event_listed())):
         item = digest_input(s, event)
         platforms = sorted({source['platform'] for source in item['sources']})
         priority = score(event, platforms, [source['rank'] for source in item['sources'] if source['rank']], [source['tier'] for source in item['sources']], for_event(s, event.id))['priority']
@@ -92,7 +94,7 @@ def build_prompt(items, topics, max_topics):
             f'下面是过去 {window} 小时各平台的候选条目：AI 初步整理的中文标题、一句话说明、分类、相关度，以及平台、作者/频道、信源等级（tier：T1 官方一手，T1_5 官方账号/准官方，T2 媒体与个人，HOT 热榜）、榜位和真实互动数据。\n'
             '任务：\n'
             '1. 把讲同一件事或同一主题的条目合并为一个话题（例如同一模型在 Hugging Face、Hacker News、B站上的条目）。不相关的不要硬合并；单条也可以成为话题。带相同 story 标记的条目已由事件聚簇判定为同一件事或它的直接进展，要放进同一个话题。\n'
-            f'2. 选出最值得这位创作者关注的话题，最多 {max_topics} 个，按价值从高到低排列；"大众热点"类话题最多 2 个。\n'
+            f'2. 选出最值得这位创作者关注的话题，最多 {max_topics} 个，按价值从高到低排列；只写科技与 AI 话题，不写娱乐、社会、生活类内容。\n'
             '3. 每个话题写：title（中文，不超过 30 字）；summary（发生了什么，不超过 150 字，只综合条目已给的说明）；why（为什么值得关注，不超过 80 字）；'
             'signals_note（热度与信号：引用条目里的平台、榜位和互动数字，不超过 80 字）；angles（2–3 个可做的视频角度，每个不超过 20 字）；'
             'value（高/中/低）；score（0–100 的选题价值，同等条件下有 T1/T1_5 来源的话题更可信）；category（从 output_schema 枚举中选）；event_ids（话题包含的条目 id，原样取自输入，每个条目最多属于一个话题）。\n'

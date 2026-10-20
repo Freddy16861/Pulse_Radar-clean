@@ -53,7 +53,7 @@ def test_daily_feed_has_one_item_per_edition_and_brief(client):
     response = client.get('/feed/daily.xml')
     assert response.status_code == 200 and response.headers['content-type'] == 'application/rss+xml; charset=utf-8'
     root, items = parse(response)
-    assert root.findtext('channel/title') == 'PulseRadar · 日报与今日简报' and root.find('channel/{http://www.w3.org/2005/Atom}link').get('href') == 'http://testserver/feed/daily.xml'
+    assert root.findtext('channel/title') == 'PulseRadar · 日报与今日简报' and root.find('channel/{http://www.w3.org/2005/Atom}link').get('href') == 'http://127.0.0.1:8765/feed/daily.xml'
     guids = [i.findtext('guid') for i in items]
     assert guids == [f"daily-{DATA['daily']['edition_date']}", f"brief-{DATA['brief']['id']}"]  # newest first: the edition came after the brief
     edition, brief = items
@@ -107,7 +107,9 @@ def test_category_feeds_and_etag_revalidation(client):
     assert client.get('/feed/category/' + quote('AI 模型') + '.xml').headers['etag'] == etag
     assert client.head('/feed/daily.xml').status_code == 200
     index = client.get('/api/feeds').json()
-    assert index[0]['url'] == 'http://testserver/feed/daily.xml' and len(index) == 10
+    assert index[0]['url'] == 'http://127.0.0.1:8765/feed/daily.xml' and len(index) == 9  # 2 feeds + 7 categories: 大众热点 is never served
+    assert not any('大众热点' in i['name'] for i in index)
+    assert client.get('/feed/category/' + quote('大众热点') + '.xml').status_code == 404
 
 def test_feeds_stay_local(client):
     assert client.get('/feed/daily.xml', headers={'host': 'pulseradar.example'}).status_code == 403

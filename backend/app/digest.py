@@ -3,6 +3,7 @@
 The model only restates what sources said (title, source-provided summary, real counts);
 it adds no facts. Items without a summary are marked title_only so the UI can say so.
 """
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -10,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from .db import Session
-from .models import Event, EventSignal, Profile, Signal, Snapshot, Task, now
+from .models import Event, EventSignal, Profile, Signal, Snapshot, Source, Task, now
 from .pi_bridge import PiError, run, runtime_command
 from .settings import CONFIG
 from .tasks import ACTIVE, emit, serialized_queue, wake
@@ -48,10 +49,31 @@ def input_hash(item):
     # Re-digest only when what the model would read changes (not on every metric tick).
     return hashlib.sha1(json.dumps([DIGEST_VERSION, item['title'], item['summary']], ensure_ascii=False).encode()).hexdigest()[:16]
 
+# Read first: what is most likely tech/AI. Only digested events can be shown (topic.py), and each run has a budget,
+# so official and tech sources go before social feeds, and hot lists (mostly 大众热点) come last.
+TECH_PLATFORMS = frozenset({'hackernews', 'github', 'huggingface', 'rss', 'reddit', 'web', 'youtube', 'v2ex', 'juejin', 'x'})
+
+def digest_order(s, events):
+    """Sort key per event id: best source tier (T1 first, HOT last), tech platform before others, then newest."""
+    from .tiers import TIERS
+    tiers, platforms = {}, defaultdict(set)
+    ids = [e.id for e in events]
+    for event_id, platform, signal_tier, source_tier in s.execute(
+            select(EventSignal.event_id, Signal.platform, Signal.tier, Source.tier).join(Signal, Signal.id == EventSignal.signal_id)
+            .join(Snapshot, Snapshot.signal_id == Signal.id).join(Source, Source.id == Snapshot.source_id)
+            .where(EventSignal.event_id.in_(ids) if len(ids) <= 500 else EventSignal.event_id.is_not(None))):
+        rank = min(TIERS.index(t) if t in TIERS else len(TIERS) for t in (signal_tier or source_tier, source_tier))
+        tiers[event_id] = min(tiers.get(event_id, len(TIERS)), rank)
+        platforms[event_id].add(platform)
+    return {e.id: (tiers.get(e.id, len(TIERS)), 0 if platforms[e.id] & TECH_PLATFORMS else 1, -datetime.fromisoformat(e.first_seen_at).timestamp())
+            for e in events}
+
 def pending_events(s, limit, days=7):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    events = s.scalars(select(Event).where(Event.first_seen_at >= cutoff)).all()
+    order = digest_order(s, events)
     pending = []
-    for event in s.scalars(select(Event).where(Event.first_seen_at >= cutoff).order_by(Event.first_seen_at.desc())):
+    for event in sorted(events, key=lambda e: order[e.id]):
         item = digest_input(s, event)
         digest = input_hash(item)
         if (event.insight_json or {}).get('input_hash') != digest:

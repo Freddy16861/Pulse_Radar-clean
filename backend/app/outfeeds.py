@@ -50,8 +50,9 @@ def item(title: str, link: str, description: str, guid: str, published: str | No
             + (f'      <pubDate>{rfc822(published)}</pubDate>\n' if published else '')
             + f'      <guid isPermaLink="false">{esc(guid)}</guid>\n    </item>')
 
-def daily_item(base: str, report: DailyReport) -> str:
-    content = report.content_json
+def daily_item(base: str, report: DailyReport, hidden: set) -> str:
+    # hidden: off-topic event ids (topic.py); editions written before that rule may hold them.
+    content = {**report.content_json, **{k: [e for e in report.content_json.get(k, []) if e['event_id'] not in hidden] for k in ('items', 'flash')}}
     def entry(e, lead=False):
         meta = ' · '.join(filter(None, [e.get('tier_label'), e.get('source')]))
         body = f'<p>{esc(e.get("what"))}</p><p>{esc(e.get("why"))}</p>' if lead else (f' — {esc(e.get("what"))}' if e.get('what') else '')
@@ -63,7 +64,7 @@ def daily_item(base: str, report: DailyReport) -> str:
         parts.append('<h3>快讯</h3><ul>' + ''.join(entry(e) for e in content['flash']) + '</ul>')
     if not parts:
         parts.append('<p>这一期没有达到门槛的内容。</p>')
-    headline = (content.get('headline') or {}).get('title')
+    headline = (content['items'][0] if content['items'] else {}).get('title')
     title = f'规则日报 · {report.edition_date}' + (f' — {headline}' if headline else '')
     return item(title, base + '/', ''.join(parts), f'daily-{report.edition_date}', report.created_at, '规则日报')
 
@@ -71,6 +72,8 @@ def brief_item(base: str, brief: Brief, urls: dict) -> str:
     content = brief.content_json
     parts = []
     for topic in content.get('topics', []):
+        if not any(i in urls for i in topic.get('event_ids', [])):
+            continue  # every event of the topic is off topic (topic.py)
         links = ''.join(f'<li><a href="{esc(urls[i][0])}">{esc(urls[i][1])}</a></li>' for i in topic.get('event_ids', []) if i in urls)
         parts.append(f'<h3>{esc(topic.get("title"))}</h3><p>{esc(topic.get("summary"))}</p>'
                      + (f'<p>为什么重要：{esc(topic["why"])}</p>' if topic.get('why') else '') + (f'<ul>{links}</ul>' if links else ''))
@@ -82,9 +85,13 @@ def daily_feed(s, base: str) -> str:
     """Rule-based editions and AI briefs, one item per issue, newest first."""
     reports = s.scalars(select(DailyReport).order_by(DailyReport.edition_date.desc()).limit(ISSUES_KEPT)).all()
     briefs = s.scalars(select(Brief).order_by(Brief.created_at.desc()).limit(ISSUES_KEPT)).all()
+    from .topic import on_topic
     ids = {i for b in briefs for t in b.content_json.get('topics', []) for i in t.get('event_ids', [])}
-    urls = {e.id: (e.canonical_url, (e.insight_json or {}).get('title_zh') or e.title) for e in s.scalars(select(Event).where(Event.id.in_(ids)))} if ids else {}
-    issues = [(r.created_at, daily_item(base, r)) for r in reports] + [(b.created_at, brief_item(base, b, urls)) for b in briefs]
+    ids |= {e['event_id'] for r in reports for k in ('items', 'flash') for e in r.content_json.get(k, [])}
+    known = s.scalars(select(Event).where(Event.id.in_(ids))).all() if ids else []
+    urls = {e.id: (e.canonical_url, (e.insight_json or {}).get('title_zh') or e.title) for e in known if on_topic(e)}
+    hidden = {e.id for e in known if not on_topic(e)}
+    issues = [(r.created_at, daily_item(base, r, hidden)) for r in reports] + [(b.created_at, brief_item(base, b, urls)) for b in briefs]
     issues.sort(key=lambda pair: pair[0], reverse=True)
     return channel(base, '/feed/daily.xml', 'PulseRadar · 日报与今日简报',
                    f'每天 08:00 的规则日报与 AI 今日简报，各保留最近 {ISSUES_KEPT} 期。只在本机提供。', [x for _, x in issues])
@@ -93,7 +100,8 @@ def selected(s, category: str | None = None, at: datetime | None = None) -> list
     """Leads whose relevance clears their tier's bar, last 7 days, one per story, newest first."""
     from .cluster import story_of
     at = at or datetime.now(timezone.utc)
-    query = (select(Event).where(Event.insight_json.is_not(None), event_listed(), Event.first_seen_at >= (at - timedelta(days=WINDOW_DAYS)).isoformat(),
+    from .topic import on_topic_sql
+    query = (select(Event).where(on_topic_sql(), event_listed(), Event.first_seen_at >= (at - timedelta(days=WINDOW_DAYS)).isoformat(),
                                  ~Event.id.in_(select(Feedback.event_id).where(Feedback.action == 'ignored')))
              .order_by(Event.first_seen_at.desc()))
     if category:
@@ -139,4 +147,5 @@ def selected_feed(s, base: str, category: str | None = None) -> str:
                    f'近 {WINDOW_DAYS} 天相关度达到门槛（官方一手 60、准官方 65、其余 76）的线索，一件事一条，最多 {SELECTED_ITEMS} 条。只在本机提供。', items)
 
 def is_category(name: str) -> bool:
-    return name in CATEGORIES
+    from .topic import OFF_TOPIC_CATEGORY
+    return name in CATEGORIES and name != OFF_TOPIC_CATEGORY

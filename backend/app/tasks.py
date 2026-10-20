@@ -152,7 +152,7 @@ async def execute_scan(task_id):
                 if pending:
                     with Session.begin() as s:
                         emit(s, task_id, 'phase_changed', {'phase': f'补读 {source.name} 简介', 'source_id': source_id})
-                    await enrich(source.platform, pending)
+                    await enrich(source.platform, pending, reader=CONFIG['scanning'].get('reader', 'jina'))
             if not batch.error_code and source.platform in DATED_PLATFORMS:
                 # 旧文不刷屏: look up the publication time once per entry; known dates come from the DB.
                 with Session() as s:

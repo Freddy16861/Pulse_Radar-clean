@@ -1,11 +1,9 @@
 from pathlib import Path
-import asyncio
 import json
 import pytest
 from sqlalchemy import select, func
-from app import sources
 from app.db import Session
-from app.models import Source, Signal, Event, EventSignal, Task, TaskEvent, FetchRun, Snapshot
+from app.models import Source, Signal, Event, EventSignal, Task, FetchRun, Snapshot
 from app.sources import canonical_url, parse_board, parse_json, Batch
 from app.tasks import ingest, create_scan, execute_scan, recover, emit
 from app.research import parse_result
@@ -80,6 +78,7 @@ def test_active_overlap_and_recovery():
 def test_api_local_security_feedback_and_cancel(client):
     assert client.get('/api/health').status_code == 200
     assert client.get('/api/health',headers={'Host':'evil.example'}).status_code == 403
+    assert client.get('/api/health',headers={'Host':'testserver'}).status_code == 403  # test-only names are not loopback
     assert client.post('/api/scans',json={},headers={'Origin':'https://evil.example'}).status_code == 403
     response = client.post('/api/scans',json={})
     assert response.status_code == 202

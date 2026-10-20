@@ -14,7 +14,7 @@ def digested(n=3, category='AI 模型'):
         run = FetchRun(source_id='hn_top', task_id=task.id); s.add(run); s.flush()
         for i in range(n):
             event = Event(title=f'Item {i}', canonical_url=f'https://example.com/{i}', first_seen_at=stamp,
-                          insight_json={'title_zh': f'条目{i}', 'what': f'说明{i}', 'why': '', 'category': category, 'relevance': 50 + i, 'tags': [], 'basis': 'summary'})
+                          insight_json={'title_zh': f'条目{i}', 'what': f'说明{i}', 'why': '', 'category': category, 'relevance': 70 + i, 'tags': [], 'basis': 'summary'})
             signal = Signal(platform='hackernews', external_id=str(i), canonical_url=f'https://example.com/{i}', title=f'Item {i}', byline='example.com', published_at=stamp)
             s.add_all([event, signal]); s.flush()
             s.add(EventSignal(event_id=event.id, signal_id=signal.id))

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, CheckConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Text, UniqueConstraint, CheckConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 def now():
@@ -250,3 +250,6 @@ class FeedState(Base):
     output_days: Mapped[list | None] = mapped_column(JSON)
     # Newest publication day the feed lists, of any age: tells "quiet for months" from "never read".
     last_entry_day: Mapped[str | None]
+
+def asdict(row):
+    return {c.name: getattr(row, c.name) for c in row.__table__.columns}

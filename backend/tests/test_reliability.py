@@ -1,14 +1,12 @@
 import asyncio
-import json
 import sqlite3
 from datetime import datetime,timezone
-from pathlib import Path
 import pytest
 from sqlalchemy import select,func
 from app.db import Session
-from app.models import Task, Source, Event, Report, Profile, Idea, Signal, EventSignal
+from app.models import Task, Source, Event, Report, Idea
 from app.tasks import create_scan, execute_scan
-from app.creative import create_idea,markdown
+from app.creative import create_idea
 from app.scheduler import scan_slot,read_ledger,backup_database
 from app.settings import DATA
 
@@ -69,7 +67,7 @@ def test_creative_requires_research_and_preserves_versions(client):
 
 def test_feedback_can_be_undone(client):
     with Session.begin() as s:
-        event=Event(title='Test',canonical_url='https://github.com/org/repo')
+        event=Event(title='Test',canonical_url='https://github.com/org/repo',insight_json={'category':'开源项目','relevance':80,'title_zh':'测试','what':'x'})
         s.add(event);s.flush();event_id=event.id
     client.post('/api/events/'+event_id+'/feedback',json={'action':'ignored'})
     assert client.get('/api/events').json()['total']==0

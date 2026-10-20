@@ -108,3 +108,16 @@ def test_heat_drives_ranking_api_and_insights(client):
     assert items[0]['score_json']['heat_sources'] == 4 and items[0]['score_json']['priority'] > items[1]['score_json']['priority']
     hot = client.get('/api/insights').json()['hot']
     assert hot[0]['id'] == loud and hot[0]['sources'] == 4 and hot[0]['trend'] == 'new'
+
+def test_radar_drops_gossip_stories_but_keeps_tech_stories_a_hot_list_also_carries(client):
+    tech, hot_copy, gossip = event('e4', NOW - timedelta(hours=3)), event('e9', NOW - timedelta(hours=3)), event('e10', NOW - timedelta(hours=3))
+    with Session.begin() as s:
+        s.get(Event, hot_copy).insight_json = {**s.get(Event, hot_copy).insight_json, 'category': '大众热点', 'relevance': 30}
+        s.get(Event, gossip).insight_json = {**s.get(Event, gossip).insight_json, 'category': '大众热点', 'relevance': 20}
+    one_story(tech, hot_copy)  # the AI story also trending on Weibo
+    seen(tech, 'hn_top', 'hackernews', NOW - timedelta(hours=1))
+    seen(hot_copy, 'weibo_hot', 'weibo', NOW - timedelta(hours=1))
+    for source, platform in (('weibo_hot', 'weibo'), ('douyin_hot', 'douyin'), ('baidu_hot', 'baidu')):
+        seen(gossip, source, platform, NOW - timedelta(hours=1))
+    hot = client.get('/api/insights').json()['hot']
+    assert [h['id'] for h in hot] == [tech] and hot[0]['sources'] == 2

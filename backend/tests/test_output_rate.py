@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from app.db import Session
-from app.main import output_rates
+from app.routes_sources import output_rates
 from app.models import FetchRun, Source, Task
 from app.sources import Batch, parse_board, parse_json
 from app.tasks import ingest

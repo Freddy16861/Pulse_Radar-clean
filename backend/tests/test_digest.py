@@ -100,4 +100,5 @@ def test_category_filter_and_ranking_use_insight(client):
     ranked = client.get('/api/events', params={'sort': 'priority'}).json()['items']
     assert ranked[0]['id'] == ids[0]
     counts = {c['category']: c['count'] for c in client.get('/api/categories').json()}
-    assert counts['AI 模型'] == 1 and counts['大众热点'] == 1 and counts['开发工具'] == 0
+    assert counts['AI 模型'] == 1 and '大众热点' not in counts and counts['开发工具'] == 0
+    assert [e['id'] for e in client.get('/api/events', params={'held': True}).json()['items']] == [ids[0]]  # 大众热点 is never listed

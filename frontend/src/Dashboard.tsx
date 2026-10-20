@@ -23,7 +23,7 @@ type Insights = {
   volume: Volume[]; daily_events: number[]; latest: Latest[]
   resonance: { topics: { title: string; platforms: string[]; lead_event_id: string | null; event_count: number }[]; entities: { key: string; name: string; platforms: string[]; count: number }[]
     matrix: { platforms: string[]; rows: { key: string; name: string; counts: number[] }[] } }
-  status: { sources_enabled: number; sources_healthy: number; last_scan_at: string | null; last_brief_at: string | null; failed_tasks_24h: number; events_in_window: number; events_prev_window: number; digested: number }
+  status: { sources_enabled: number; sources_healthy: number; last_scan_at: string | null; last_brief_at: string | null; failed_tasks_24h: number; events_in_window: number; events_prev_window: number; collected_in_window: number; digested: number; filtered_out: number; min_relevance: number }
 }
 type Props = { stamp: (date: string | null) => string; platforms: Record<string, string>; onOpen: (eventId: string) => void; onEntity: (name: string) => void }
 type ChartClick = { seriesIndex?: number; dataIndex: number; data?: unknown }
@@ -309,7 +309,7 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
       {sel && <button className="pchip" onClick={() => setSel(null)}>清除筛选</button>}</div>}
 
     <section className="dash-kpis" aria-label="核心指标">
-      <Kpi label="统计范围内线索" value={st.events_in_window.toLocaleString('zh-CN')} sub={pct != null ? `${pct >= 0 ? '+' : ''}${pct}% 较上期` : `已 AI 加工 ${st.digested} 条`} tone={pct == null ? '' : pct >= 0 ? 'up' : 'dn'} color="#2f7a73" spark={data.daily_events}/>
+      <Kpi label="科技/AI 线索" value={st.events_in_window.toLocaleString('zh-CN')} sub={pct != null ? `${pct >= 0 ? '+' : ''}${pct}% 较上期` : `已过滤 ${st.filtered_out} 条非科技/AI`} tone={pct == null ? '' : pct >= 0 ? 'up' : 'dn'} color="#2f7a73" spark={data.daily_events}/>
       <Kpi label="升温中的名称" value={data.rising.length} unit="个" sub={`${data.rising.filter(r => r.is_new).length} 个新出现`} tone="up" color="#c8463a" spark={risingDaily}/>
       <Kpi label="多源报道事件" value={data.hot.length} unit="件" sub={`${data.hot.filter(h => h.trend === 'rising').length} 件正在上升`} color="#c26b2c"/>
       <Kpi label="跨平台共振" value={data.resonance.topics.length + data.resonance.entities.length} unit="个" sub="话题 + 名称" color="#3d7cc9"/>
@@ -376,6 +376,6 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
     </div>
 
     {data.latest.length > 0 && <div className="ticker" aria-label="最新线索"><b>最新</b><div className="ticker-track"><div className="ticker-run">{ticker('')}{data.latest.length >= 4 && ticker('-2')}</div></div></div>}
-    <div className="dash-foot"><span>来源正常 {st.sources_healthy}/{st.sources_enabled}</span><span className={st.failed_tasks_24h ? 'warn' : ''}>近 24 小时失败任务 {st.failed_tasks_24h}</span><span>今日简报 {stamp(st.last_brief_at)}</span><span>已 AI 加工 {st.digested}/{st.events_in_window}</span></div>
+    <div className="dash-foot"><span>来源正常 {st.sources_healthy}/{st.sources_enabled}</span><span className={st.failed_tasks_24h ? 'warn' : ''}>近 24 小时失败任务 {st.failed_tasks_24h}</span><span>今日简报 {stamp(st.last_brief_at)}</span><span>已 AI 加工 {st.digested}/{st.collected_in_window}</span><span title={`只统计 AI 加工过、不属于大众热点、相关度 ≥ ${st.min_relevance} 的科技/AI 线索`}>已过滤非科技/AI 内容 {st.filtered_out} 条</span></div>
   </div>
 }

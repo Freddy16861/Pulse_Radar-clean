@@ -10,9 +10,10 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 from zoneinfo import ZoneInfo
 import re
-from sqlalchemy import func, select
+from sqlalchemy import select
 from .models import Brief, Event, EventSignal, Feedback, Idea, Report, Signal, Snapshot, Source, Task
 from .settings import CONFIG
+from .topic import min_relevance, on_topic
 
 # Platform names and catch-all words say nothing about a trend.
 GENERIC = {'ai', 'llm', 'llms', 'agent', 'agents', 'aiagent', '开源', '大模型', '人工智能', '模型', '智能体', 'github', 'huggingface',
@@ -24,6 +25,7 @@ PRIMARY = {'hackernews': ('points', '分'), 'github': ('stars', '星'), 'hugging
            'v2ex': ('replies', '回复'), 'zhihu': ('heat', '热度'), 'youtube': ('views', '播放'),
            'x': ('posts', '帖'), 'instagram': ('like_count', '赞'), 'facebook': ('reactions', '赞'), 'tiktok': ('playCount', '播放'),
            'weibo': ('heat', '热度'), 'douyin': ('hot_value', '热度'), 'toutiao': ('heat', '热度'), 'juejin': ('view', '阅读')}
+
 
 def entity_key(name):
     return re.sub(r'[\s\-_·.]+', '', (name or '').strip().lower())
@@ -46,6 +48,11 @@ def build(s, days=7):
     rows = s.execute(select(EventSignal.event_id, Signal.id, Signal.platform, Snapshot.observed_at, Snapshot.metrics_json, Signal.byline)
                      .join(Signal, Signal.id == EventSignal.signal_id).join(Snapshot, Snapshot.signal_id == Signal.id)
                      .where(Snapshot.observed_at >= cutoff).order_by(Snapshot.observed_at)).all()
+    # Every chart below sees only on-topic, not-ignored events; the raw numbers stay in the status line.
+    seen_ids = {row[0] for row in rows}
+    collected = {e.id: e for e in s.scalars(select(Event).where(Event.id.in_(seen_ids)))} if seen_ids else {}
+    kept = {i for i, e in collected.items() if on_topic(e) and i not in ignored_ids}
+    rows = [row for row in rows if row[0] in kept]
     event_days, event_platforms, signal_event, series, publishers = defaultdict(set), defaultdict(set), {}, defaultdict(list), defaultdict(set)
     platform_days = defaultdict(lambda: defaultdict(set))
     for event_id, signal_id, platform, observed, metrics, byline in rows:
@@ -56,7 +63,7 @@ def build(s, days=7):
         platform_days[platform][local_day(observed)].add(event_id)
         signal_event[signal_id] = (event_id, platform)
         series[signal_id].append((observed, metrics or {}))
-    events = {e.id: e for e in s.scalars(select(Event).where(Event.id.in_(list(event_days))))} if event_days else {}
+    events = {i: collected[i] for i in event_days}
     data_days = sorted({d for ds in event_days.values() for d in ds})
     ref_day = data_days[-1] if data_days else None
     prior_days = data_days[:-1]
@@ -128,9 +135,10 @@ def build(s, days=7):
     for story, h in sorted(heats.items(), key=lambda kv: kv[1]['heat'], reverse=True):
         members = [hot_events[i] for i in h['events'] if i in hot_events and i not in ignored_ids]
         # As in AIHOT's hot list, a story needs two independent sources; one board alone is not a trend.
-        if not members or h['sources'] < heat.MIN_SOURCES:
+        # A story is on the radar only when one of its reports is on topic (a tech story also covered by a hot list stays).
+        if not any(on_topic(e) for e in members) or h['sources'] < heat.MIN_SOURCES:
             continue
-        lead = max(members, key=relevance_of)
+        lead = max((e for e in members if on_topic(e)), key=relevance_of)
         hot.append(brief_item(lead, heat=h['heat'], heat_prev=h['heat_prev'], trend=h['trend'], trend_pct=h['trend_pct'], sources=h['sources'],
                               platforms=h['platforms'], reports=len(members)))
         if len(hot) >= 10:
@@ -163,7 +171,7 @@ def build(s, days=7):
                      for p, by_day in platform_days.items()), key=lambda v: v['total'], reverse=True)
     daily_events = [sum(1 for ds in event_days.values() if d in ds) for d in data_days]
     latest = [brief_item(e, platforms=sorted(event_platforms[e.id]), first_seen_at=e.first_seen_at)
-              for e in sorted(events.values(), key=lambda e: e.first_seen_at or '', reverse=True) if e.id not in ignored_ids][:12]
+              for e in sorted(events.values(), key=lambda e: e.first_seen_at or '', reverse=True)][:12]
 
     # 5. My pipeline: where saved and worked-on topics stand.
     feedback = {f.event_id: f for f in s.scalars(select(Feedback))}
@@ -184,12 +192,15 @@ def build(s, days=7):
     sources = s.scalars(select(Source).where(Source.enabled == True)).all()
     last_scan = s.scalar(select(Task.finished_at).where(Task.task_type == 'scan', Task.status.in_(('succeeded', 'partial'))).order_by(Task.finished_at.desc()).limit(1))
     prev_cutoff = (now - timedelta(days=2 * days)).isoformat()
-    events_prev = s.scalar(select(func.count(func.distinct(EventSignal.event_id))).join(Snapshot, Snapshot.signal_id == EventSignal.signal_id)
-                           .where(Snapshot.observed_at >= prev_cutoff, Snapshot.observed_at < cutoff))
+    prev_ids = select(EventSignal.event_id).join(Snapshot, Snapshot.signal_id == EventSignal.signal_id).where(Snapshot.observed_at >= prev_cutoff, Snapshot.observed_at < cutoff)
+    events_prev = sum(1 for e in s.scalars(select(Event).where(Event.id.in_(prev_ids), Event.insight_json.is_not(None), Event.id.not_in(ignored_ids))) if on_topic(e))
     failed = s.scalars(select(Task.id).where(Task.status == 'failed', Task.created_at >= (now - timedelta(hours=24)).isoformat())).all()
     status = {'sources_enabled': len(sources), 'sources_healthy': sum(1 for x in sources if x.last_success_at and not x.last_error),
               'last_scan_at': last_scan, 'last_brief_at': latest_brief.created_at if latest_brief else None,
-              'failed_tasks_24h': len(failed), 'events_in_window': len(events), 'events_prev_window': events_prev or 0, 'digested': sum(1 for e in events.values() if e.insight_json)}
+              'failed_tasks_24h': len(failed), 'events_in_window': len(events), 'events_prev_window': events_prev,
+              # Everything collected in the window, and how much of it the tech/AI rule (on_topic) left out.
+              'collected_in_window': len(collected), 'digested': sum(1 for e in collected.values() if e.insight_json),
+              'filtered_out': len(collected) - len(events), 'min_relevance': min_relevance()}
 
     return {'days': days, 'timezone': CONFIG['app']['timezone'], 'ref_day': ref_day,
             'history_days': len(data_days), 'data_days': data_days, 'day_labels': day_labels,

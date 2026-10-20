@@ -2,46 +2,27 @@
 
 个人本机 AI/科技情报与视频选题台。真实来源 → 去重事件 → Pi 证据研究 → 三角度创意稿 → 人工编辑与 Markdown 导出。
 
-## 当前可用
+## 功能概览
 
-- 25 个来源。免登录 18 个：HN、GitHub Trending（Agent Reach 推荐的 Jina Reader 后端）；Hugging Face 官方 API、B站综合热门、V2EX 最热、知乎热榜、抖音热榜、今日头条热榜、百度热搜、掘金热榜、B站热搜词（直接读取公开接口）；微博科技热搜、微博热搜、B站知识区排行（后台无头浏览器，无需登录）；YouTube 关注频道、RSS 订阅（AI 官方博客与量子位、少数派、IT之家）、Reddit 热门（订阅源，只收近 7 天发布，可在设置页编辑）、网页列表（没有 RSS 的网站，默认 Anthropic News）。需要登录 7 个：X 热门榜（美国）、X 探索推荐、Instagram 探索与 Reels、Instagram 关注账号、Facebook Reels、TikTok 探索、TikTok 为你推荐。
-- Reddit：读官方 RSS（匿名 .json 已被封），默认 r/popular + AI 子版（LocalLLaMA、singularity、OpenAI、ClaudeAI、MachineLearning，后者合并成一个订阅）。RSS 没有点赞/评论数；匿名每分钟只允许 1 次请求，所以这个来源一次扫描约 1 分钟。外链帖子使用被链接文章的地址，能和 HN 等平台的同一篇文章合并。
-- X：用 twitter-cli 和 Agent Reach 里配置的专用账号 Cookie（`~/.agent-reach/config.yaml`，或环境变量 `TWITTER_AUTH_TOKEN`/`TWITTER_CT0`）读 X 官方接口：热门榜（地点由 `config_json.woeid` 决定，默认美国）和探索页"为你推荐"（新闻式热点，带讨论量，按账号兴趣推荐）。不打开浏览器。凭据只在进程内使用，不写入项目、不打印。
-- Instagram、Facebook、TikTok：扫描时在后台启动无头 Chrome（本机 Google Chrome，不另下载浏览器），复用专用配置目录 `data/browser-profile` 里登录的专用账号，只收集平台网页自己请求到的数据：Instagram 探索页与 Reels（赞、评论）、Facebook Reels（赞、评论、分享）、TikTok 探索页与"为你推荐"（播放、赞、评论、分享）。TikTok 探索页按 IP 所在地区推荐（登录与否都一样）；"为你推荐"、Instagram、Facebook 按登录账号的兴趣推荐，想多看 AI 内容，要在手机上用专用账号关注 AI 账号、给 AI 视频点赞，并用 TikTok"内容偏好 → 过滤关键词"屏蔽无关标签。TikTok 的搜索、话题页和账号主页在无头浏览器里会弹滑块验证码，不接入。Instagram 账号主页不弹验证码，"Instagram · 关注账号"直接读设置页里填的账号（默认 openai、chatgpt、nvidia、googledeepmind、runwayapp、microsoft，最多 10 个，每个约 11 秒），只收近 7 天的帖子，不需要专用账号真的去关注。三者共用一个配置目录，依次读取，每个 20–60 秒。
-- 这几个平台的自动读取通常违反平台使用条款，账号有被限制的风险，务必用专用账号、保持低频；网页改版会让解析失效，届时来源健康会显示"来源页面结构变化"。
-- 国内平台（2026-10-19 实测）：微博直接请求接口返回 403/访客验证页，但无头 Chrome 能自动通过新浪访客验证，读 s.weibo.com 热搜页（科技分类最贴近 AI 选题）；B站分区排行直接请求返回风控码 -352，用浏览器打开排行榜页即可。小红书未登录会弹登录框，待用专用账号登录后再测；机器之心 RSS 失效、36氪快讯接口返回 2020 年旧数据、虎嗅与快手连接超时、微信公众号无公开渠道，均未接入。见 [环境审计](docs/ENV_AUDIT.md)。
-- 内容补全：保存来源自带的简介、作者/频道/节点和真实互动数据（分数、评论、星数、播放、热度等）；HN 文章、无简介的 RSS 文章与 Reddit 外链文章经 Jina 读取开头段落，HF 读取模型卡开头，每次扫描最多补读 30 条。
-- 信源分级：每个来源标一个等级——官方一手（OpenAI/DeepMind/Google/HF 官方博客、Instagram 官方账号）、准官方（GitHub 仓库、HF 模型卡）、媒体与个人、热榜。官方一手和准官方在排序与今日简报候选里加分（+16/+11，只加一次，不额外调用模型），卡片上标"官方一手/准官方"。设置页可改等级；RSS、YouTube、Instagram 账号在编辑框行末写 `#T1`、`#T1_5`、`#T2` 单独标。
-- 旧文不刷屏：HN、GitHub、Hugging Face、Reddit、RSS、视频与社交平台这类文章型来源，没有可信发布时间（或发布超过 7 天才被发现）的条目照常入库，但不进今日简报，也不在"全部线索"默认显示（勾选"含无日期/旧文"可看到）。HN 发帖时间读官方 API，GitHub 读仓库创建时间（趋势榜的老仓库不算旧文）。热榜类（微博、抖音、头条、百度、知乎、B站热搜词、X 热榜等）不受影响。
-- AI 加工：每次扫描成功后自动排队"AI 加工"任务，用 Pi 默认模型每批 20 条生成中文标题、一句话说明、关注理由、分类与频道相关度；只依据来源标题、简介和数据，无简介时标注"仅凭标题"。首页按分类筛选，排序改用相关度。可在 `config/app.yaml` 的 `pi.automatic_digest` 关闭。
-- 今日简报（首页）：AI 加工后自动生成，把过去 48 小时讲同一件事的多平台条目合并成话题，每个话题写清发生了什么、为什么重要、热度与信号、可做角度，并附原文链接；可手动重新生成，每次保存为新快照。真实运行：120 条候选整理出 12 个话题约 1 分钟。
-- 事件聚簇：AI 加工后自动把近 14 天里讲同一件事的不同平台报道归成一个事件（扫描 → 加工 → 聚簇 → 简报）。先按中英文标题、说明和公司/模型名的文字重合度找候选，再让 Pi 判断是同一次发生、后续进展、无关还是综合稿；不用向量服务或付费接口。"全部线索"里同一事件折叠成一张卡片，展开能看到各平台的报道；详情页可以"不是同一件事"拆开，人工改过的不会被自动覆盖。Pi 被限流时连续两批失败就停，下次扫描再判。真实运行（数据库副本，2026-10-19）：回填 221 条，第一次运行 200 条、5 批约 6.5 分钟（其中一批超过 300 秒被中止，那 5 条下一次重判），第二次 26 条、2 批 33 秒；共 15 条并入已有事件，如 X 上的"Anthropic 承诺向公益基金投入股份"与 Reddit/HN 的同一新闻、Gemini 4 Argon 的 4 篇官方博客与 Instagram 机器人演示、LFM2.5 模型与它的 GGUF 版和端侧教程。
-- 规则日报：和 AI 今日简报并存，在"今日简报"页切换查看，不调用模型，模型不可用时作兜底（没有 AI 简报时默认显示它）。每天 08:00（Asia/Shanghai）出刊，覆盖前一天 08:00 到当天 08:00；一件事一条，取报道最多那条里等级最高的来源，其他进展列在下面；入选门槛按信源等级（官方一手 60、准官方 65、其余 76）；最近 7 期报过的事件只有当事方有新动作或 4 个以上来源报道时才再进正文，否则进快讯；同一来源最多 2 条，正文 12 条、快讯最多 10 条。停机错过的会在启动或之后的半小时检查里补上。
-- 条件请求：RSS、YouTube、Reddit 订阅源记下每个地址上次的 ETag、Last-Modified 和跳转后的最终地址，下次带 If-None-Match / If-Modified-Since；对方回 304 且最终地址没变才算"无更新"（成功、0 条新内容，不算失败）。2026-10-19 实测 DeepMind、Hugging Face、量子位第二次扫描都回 304；OpenAI、Google AI、少数派、IT之家、YouTube、Reddit 不给验证信息，照常全量读取。
-- 先预览再添加：设置页编辑 RSS 订阅时，可以先填一个地址点"试抓"，只抓取一次、不入库，显示条目总数、近 7 天会进扫描的条数和前 20 条的标题、链接、发布时间、摘要，确认抓到的是文章再"加入列表"并保存。只允许公网地址：本机、内网、`.local` 等名称直接拒绝，域名解析到内网地址或中途跳转到内网也会拒绝。
-- 网页列表：没有 RSS 的网站，用 CSS 选择器从列表页读标题、链接和日期（条目、链接、标题、日期、摘要选择器，只收/排除的地址前缀），用 httpx 直接请求原始 HTML、BeautifulSoup 解析（已在依赖里），不执行 JavaScript、不用 Jina Key；和订阅源一样只收近 7 天有日期的条目，摘要照常经 Jina Reader 补读开头。默认配好 Anthropic News（anthropic.com/news，2026-10-19 实测 10 条，标题、链接、日期齐全）。设置页"网页列表"可以新增、编辑、删除，编辑时可先试抓。
-- OPML 导入导出：设置页 RSS 编辑框里"导入 OPML"选一个阅读器导出的订阅文件，先显示将新增、已订阅、不导入（非 https、本机/内网地址、超过 50 个上限）的清单，确认后追加到订阅列表，已有的不重复；"导出 OPML"下载当前订阅（等级写在 category 里）。
-- 按节奏判断断更：设置页来源健康里，RSS、YouTube、Reddit、网页列表的每个订阅地址按它自己的更新节奏判断——取近 90 天、按天去重的发布日，相邻间隔的中位数当节奏，至少 4 个发布日才判断，静默超过中位间隔 4 倍标"可能断更"；判断不出节奏的（发布日不够、近 90 天没有新内容、还没成功读过）显示"节奏未知"，不算故障。发布日取订阅源自己列出的条目日期，第一次完整读取就有历史。2026-10-19 实测：OpenAI 几乎每天、DeepMind 约每 5 天；量子位和 IT之家的订阅只列最近两天，暂时未知；导入的博客里 dwarkesh.com（平时约每 4 天，已 18 天）、dynomight.net（约每 6 天，已 25 天）标为可能断更。
-- 产出频率只显示：设置页每个来源显示近 7 天新增条数（这个来源第一次见到的条目）和平均每天条数，收录不足 7 天的按已收录天数平均，旁边列出当前抓取间隔。只供参考，不会自动修改抓取间隔（min_interval_minutes）。
-- 输出 RSS 订阅：`http://127.0.0.1:8765/feed/daily.xml`（规则日报与 AI 今日简报，一期一条）、`/feed/selected.xml`（近 7 天相关度达到等级门槛的线索，一件事一条，最多 50 条）、`/feed/category/<分类>.xml`（如 `/feed/category/AI%20模型.xml`，8 个分类）。带 ETag，阅读器重复拉取时内容没变返回 304。设置页"本机 RSS 输出"列出全部地址。
-- SQLite/WAL、Alembic 迁移、来源健康与榜位快照、相同原文跨平台聚合。
-- 今日简报、全部线索（按相关度/最新排序，可按分类、平台、公司/模型名称筛选）、趋势洞察、事件工作台、任务中心、设置。
-- 事件热度：按事件（含聚簇后的多平台报道）计算，48 小时内每个独立来源只算一次，每 24 小时减半，不调用模型；和 6 小时前比涨得快的标"上升"，新出现的标"新"。"全部线索"可按热度排序，参考优先级 = 相关度（含信源等级）50% + 热度 40% + 榜位 10%；趋势洞察新增"事件热度"榜（至少两个独立来源）。
-- 趋势洞察：升温最快的公司/模型/产品（最近 24 小时 vs 之前每天平均）、增速最快（两次扫描间主要互动指标的每小时增长，按平台常态比较）、跨平台共振（简报话题与多平台同时出现的名称）、长线话题（连续多天在榜）、我的选题进度（收藏→研究→出选题→制作）；页面为数据看板：顶部一排指标卡（带走势小图和较上期变化），下面是线索量走势、升温名称、事件热度气泡图、平台占比、名称×平台共振热力图、长线话题在榜格子、选题漏斗、热点雷达和热榜/增速榜，底部滚动最新线索；点平台标签或占比扇区可让整页按平台高亮，点图中的名称或事件直接跳转。图表用 ECharts（只打包用到的图表类型，进入该页才加载）。采集统计收为底部一行系统状态。名称由 AI 加工提取，平台名、泛称以及发布者自称（如 OpenAI 博客提到 OpenAI）不计入。
-- Pi RPC 真实工具调用、SSE 补发、任务取消、超时和重启中断恢复。
-- 研究证据校验、频道画像、三角度视频创意、草稿版本、备注、收藏/忽略/已制作。
-- 定时扫描 07:30 / 12:30 / 18:30，启动最多补一个时段，19:00 一致性备份；规则日报每半小时检查一次是否到刊。
-- 时区 `Asia/Shanghai`，仅监听 `127.0.0.1:8765`。
+- 25 个来源：18 个免登录（HN、GitHub Trending、Hugging Face、B站、V2EX、知乎、抖音、今日头条、百度、掘金、微博、YouTube、RSS、Reddit、网页列表等），7 个需要专用账号登录（X、Instagram、Facebook、TikTok）。
+- 只有科技与 AI：AI 加工后不属于"大众热点"（娱乐、社会、明星、生活类）且相关度 ≥ 60 的线索才会出现在任何地方——全部线索、今日简报、规则日报、趋势洞察、本机 RSS 输出；其余的照常存库（避免下次扫描重复加工），但不显示，也不能在筛选里选出来。门槛在 `config/app.yaml` 的 `topic.min_relevance`。还没 AI 加工的线索要等加工完才出现，加工顺序是官方一手与科技来源优先、热榜最后。
+- 扫描 → AI 加工（中文标题、分类、相关度）→ 事件聚簇（多平台同一件事归一）→ 今日简报；另有不调用模型的规则日报。
+- 全部线索按相关度、最新或热度排序，按分类、平台、公司/模型名筛选；旧文和无日期条目默认不刷屏。
+- 趋势洞察数据看板、事件工作台（研究证据、三角度选题稿、草稿版本）、任务中心、设置页（来源健康、断更判断、产出频率、OPML、订阅试抓）。
+- 本机 RSS 输出：`/feed/daily.xml`、`/feed/selected.xml`、`/feed/category/<分类>.xml`。
+- 定时扫描 07:30 / 12:30 / 18:30，19:00 清理旧记录并备份；时区 `Asia/Shanghai`，仅监听 `127.0.0.1:8765`。
 
-## 启动
+每项功能的具体规则、阈值和实测记录见 [功能说明](docs/FEATURES.md)。
 
-已安装依赖的本机，双击项目根目录的 `start-pulseradar.bat`：在后台启动服务（不留窗口），就绪后自动打开 http://127.0.0.1:8765 ；已在运行时直接打开浏览器。双击 `stop-pulseradar.bat` 停止服务。启动日志在 `logs\server.stderr.log`。
+## 启动与停止
 
-首次使用 Instagram、Facebook、TikTok 来源，或来源显示"登录已失效"时，双击 `login-pulseradar.bat`：它用专用配置目录打开一个普通 Chrome 窗口（与日常 Chrome 分开），在里面登录专用账号（TikTok 建议用手机扫码），登录完关闭窗口即可。扫描进行中时它会提示稍后再试；登录窗口开着时，这三个来源的扫描会显示"专用浏览器正被登录窗口占用"。
-
-需要在前台看日志时，可在项目目录执行 `.\scripts\start.ps1`。前端生产构建由后端托管，不需要再启动 Vite。
-
-当前机器已注册当前用户登录启动任务 `PulseRadar-Local`。应用本身只维护一个调度器；计划任务不重复安排三次采集。隐藏进程不是 Windows Service，退出登录、关机、睡眠均不能保证继续工作。
+- 双击项目根目录的 `start-server.bat`：前端源码比构建产物新时先自动重新构建，再在后台启动服务（不留窗口），就绪后打开 http://127.0.0.1:8765 。已在运行时复用现有进程，只打开浏览器。8765 端口被别的程序占用时报错，不会误认，也不会结束那个程序。
+- 双击 `stop-server.bat` 停止：只结束 `start-server.bat` 记录过、并核对了进程号、启动时间和命令行的进程及其子进程（含扫描时的无头浏览器）。没在运行时直接提示，重复执行安全。
+- 进程记录和服务日志在 `.local-server\`（`backend.stderr.log`）。失败时窗口会保留并显示中文原因。
+- 首次使用 Instagram、Facebook、TikTok 来源，或来源显示"登录已失效"时，双击 `login-pulseradar.bat`：它用专用配置目录打开一个普通 Chrome 窗口（与日常 Chrome 分开），在里面登录专用账号（TikTok 建议用手机扫码），登录完关闭窗口即可。扫描进行中时它会提示稍后再试；登录窗口开着时，这三个来源的扫描会显示"专用浏览器正被登录窗口占用"。
+- 需要在前台看日志时，可在项目目录执行 `.\scripts\start.ps1`。前端生产构建由后端托管，不需要再启动 Vite。
+- 登录自启动（经确认保留的例外）：当前用户登录时，计划任务 `PulseRadar-Local` 运行 `scripts
+un-background.ps1`，它走和 `start-server.bat` 相同的启动器（不开浏览器），所以 `stop-server.bat` 一样能停掉。应用本身只维护一个调度器，计划任务不重复安排采集。隐藏进程不是 Windows Service，退出登录、关机、睡眠均不能保证继续工作。新机器需要时运行 `scripts\install-startup.ps1` 注册。
 
 ## 安装与重建
 
@@ -49,20 +30,26 @@
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.lock
+.\.venv\Scripts\python.exe -m pip install -r backend
+equirements.lock
 npm --prefix frontend ci
 npm --prefix frontend run build
-.\scripts\start.ps1
+.\start-server.bat
 ```
 
-`requirements.lock` 与 npm lock 文件记录本机验收版本。升级依赖后必须重新验收，不自动更新 Pi 或 Agent Reach。
+`requirements.lock` 与 npm lock 文件记录本机验收版本（`backend/pyproject.toml` 列出同样的直接依赖）。升级依赖后必须重新验收，不自动更新 Pi 或 Agent Reach。
 
-开发：一个终端运行 `scripts/dev.ps1`，另一个运行 `npm --prefix frontend run dev`。
+开发：一个终端运行 `scripts/dev.ps1`，另一个运行 `npm --prefix frontend run dev`。后端路由按领域分在 `backend/app/routes_*.py`（来源、任务、事件、简报日报、RSS 输出），`main.py` 只负责应用启动、本机访问检查和挂载。
 
-## 测试与诊断
+## 测试与检查
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -c backend/pyproject.toml backend/tests -q
+.\scripts\check.ps1
+```
+
+依次运行 ruff（只查未定义名称、未用导入、语法错误，不改代码风格）、后端 pytest、前端 `tsc` 和 vitest，任一步失败即停止。本仓库已设置 `git config core.hooksPath .githooks`，提交前自动运行它；临时跳过用 `git commit --no-verify`。新克隆的仓库需要自己执行一次这条 `git config`。
+
+```powershell
 python scripts/audit.py
 python scripts/audit.py --pi
 .\.venv\Scripts\python.exe scripts/smoke.py
@@ -82,6 +69,7 @@ python scripts/audit.py --pi
 - `data/pulseradar.db`：本地数据库；`data/backups`：SQLite backup API 备份。
 - `data/scheduler-state.json`：已处理扫描时段与最后备份记录。
 - `logs/tasks.jsonl`：受控任务阶段和工具摘要，DB 的 `task_events` 是正式记录。
+- 保留期（`config/app.yaml` 的 `retention`）：每天 19:00 备份前清理 90 天前的榜位/互动快照（每个条目保留第一次和最近一次）和 30 天前已结束任务的进度记录，然后压缩数据库；任务本身、条目、事件、简报都不删除。结果记在 `data/scheduler-state.json` 的 `last_prune`。
 - 频道画像和人工草稿存于数据库；用户手动修改草稿会生成新版本。
 - 默认复用 Pi 的 provider/model，不复制凭据；Antigravity 提供商仅加载已安装的入口。
 
@@ -97,4 +85,4 @@ Jina Reader 可能返回缓存；采集时间不等于原文发布时间或页�
 
 尚未验收：连续 7 天无人干预稳定性、1–2 周选题质量；暂不包含跨语言机会差、对标视频字幕/评论拆解、更多登录态平台、复杂模型路由、向量语义检索。
 
-查看 [环境审计](docs/ENV_AUDIT.md)、[实施与验收状态](docs/IMPLEMENTATION_PLAN.md)、[接口与数据契约](docs/CONTRACTS.md)。原始 v1.0 设计文档保留原文件名和原内容。
+各功能的详细规则与实测记录见 [功能说明](docs/FEATURES.md)；另见 [环境审计](docs/ENV_AUDIT.md)、[实施与验收状态](docs/IMPLEMENTATION_PLAN.md)、[接口与数据契约](docs/CONTRACTS.md)。原始 v1.0 设计文档内容未改，已移到 [docs/PulseRadar_个人AI情报与视频选题系统_完整架构设计_v1.0.md](docs/PulseRadar_个人AI情报与视频选题系统_完整架构设计_v1.0.md)。

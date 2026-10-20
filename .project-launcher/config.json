@@ -1,0 +1,13 @@
+{
+  "name": "PulseRadar",
+  "frontendUrl": "http://127.0.0.1:8765/",
+  "requiredFiles": [".venv/Scripts/python.exe", "backend/app/main.py", "frontend/dist/index.html"],
+  "services": [{
+    "id": "backend",
+    "command": "{root}/.venv/Scripts/python.exe",
+    "arguments": ["-m", "uvicorn", "app.main:app", "--app-dir", "{root}/backend", "--host", "127.0.0.1", "--port", "8765", "--workers", "1"],
+    "port": 8765,
+    "url": "http://127.0.0.1:8765/api/health",
+    "marker": "\"app\":\"PulseRadar\""
+  }]
+}

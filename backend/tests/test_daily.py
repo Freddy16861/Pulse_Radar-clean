@@ -73,15 +73,15 @@ def test_bars_by_tier_and_official_with_three_sources():
     at = START + timedelta(hours=3)
     official_low = report('e3', at, 'rss_feeds', 'T1', relevance=61, byline='Google DeepMind News')   # clears the T1 bar (60)
     media_low = report('e13', at, 'github_trending', 'T2', relevance=70)                            # misses the T2 bar (76)
-    quiet_official = report('e15', at, 'instagram_accounts', 'T1', relevance=20, byline='@nvidia')    # below every bar …
+    quiet_official = report('e15', at, 'instagram_accounts', 'T1', relevance=20, byline='@nvidia')    # below every bar, and off topic (topic.py):
     for source in ('hn_top', 'reddit_hot'):
-        also_seen(quiet_official, source, at + timedelta(hours=1))                                    # … but three sources carry it
+        also_seen(quiet_official, source, at + timedelta(hours=1))                                    # three sources carrying it don't bring it back
     late = report('e4', END - timedelta(minutes=5), 'rss_feeds', 'T1', relevance=90, byline='Google DeepMind News')
     with Session.begin() as s:  # digested after the cut-off: belongs to the next edition
         event = s.get(Event, late)
         event.insight_json = {**event.insight_json, 'processed_at': (END + timedelta(minutes=10)).isoformat()}
     ids = {i['event_id'] for i in build()['items']}
-    assert ids == {official_low, quiet_official}
+    assert ids == {official_low}
     assert late in {i['event_id'] for i in build(EDITION + timedelta(days=1))['items']}
 
 def test_follow_ups_need_a_new_move_or_four_sources():

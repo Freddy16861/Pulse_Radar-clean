@@ -198,3 +198,30 @@ async def test_enrich_skips_reddit_hosted_posts(monkeypatch):
     items = [Item('t3_a', 'https://www.reddit.com/r/x/comments/a/', 'A', 1, {}), Item('t3_b', 'https://example.com/post', 'B', 2, {})]
     assert await enrich('reddit', items) == 1
     assert requested == ['https://r.jina.ai/https://example.com/post'] and items[0].summary is None
+
+ARTICLE = '<html><head><meta name="description" content="Meta only."></head><body><nav><p>Home · About · A navigation line that is long enough to look like prose text</p></nav><article><p>The lab released a new open model that runs on a laptop and matches last year\'s frontier systems.</p></article></body></html>'
+
+async def test_enrich_reads_pages_directly_when_jina_is_limited(monkeypatch):
+    from app.sources import Item, enrich
+    seen = []
+    def handler(request):
+        seen.append(request.url.host)
+        if request.url.host == 'r.jina.ai':
+            return httpx.Response(429)
+        return httpx.Response(200, text=ARTICLE, headers={'content-type': 'text/html; charset=utf-8'})
+    mock_transport(monkeypatch, handler)
+    items = [Item(f'p{i}', f'https://blog.example/p{i}', 'Post', i, {}) for i in range(5)]
+    assert await enrich('hackernews', items) == 5
+    assert items[0].summary.startswith('The lab released') and 'navigation' not in items[0].summary
+    assert seen.count('r.jina.ai') <= 3  # the breaker trips on the first rate limit; only in-flight reads still hit Jina
+
+async def test_enrich_direct_reader_never_calls_jina_and_off_reads_nothing(monkeypatch):
+    from app.sources import Item, enrich
+    seen = []
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(200, text='<html><head><meta property="og:description" content="Only a description."></head><body></body></html>', headers={'content-type': 'text/html'})
+    mock_transport(monkeypatch, handler)
+    items = [Item('p', 'https://blog.example/p', 'Post', 1, {})]
+    assert await enrich('rss', items, reader='direct') == 1 and items[0].summary == 'Only a description.' and seen == ['blog.example']
+    assert await enrich('rss', [Item('q', 'https://blog.example/q', 'Post', 1, {})], reader='off') == 0 and seen == ['blog.example']

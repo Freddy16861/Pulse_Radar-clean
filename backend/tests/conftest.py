@@ -31,4 +31,13 @@ def client():
     from fastapi.testclient import TestClient
     from app.main import app
     # Worker is tested explicitly; no concurrent background work in API tests.
-    return TestClient(app)
+    # The real loopback address: the local_only guard admits nothing else, test hosts included.
+    return TestClient(app, base_url='http://127.0.0.1:8765')
+
+@pytest.fixture(autouse=True)
+def public_dns_default(monkeypatch):
+    # Feed fetches check every hop's addresses (sources.resolved_public); tests never touch real DNS.
+    from app import sources
+    async def resolve(host, port):
+        return ['93.184.215.14']
+    monkeypatch.setattr(sources, 'resolve', resolve)

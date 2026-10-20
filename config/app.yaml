@@ -9,11 +9,22 @@ scanning:
   max_items_per_source: 30
   # YouTube/RSS feeds list old posts too; keep only those published within this window.
   max_age_hours: 168
+  # Article summaries: jina (Jina Reader; falls back to reading the page directly when it is limited or down),
+  # direct (article addresses never go to a third party) or off.
+  reader: jina
 scheduler:
   enabled: true
   daily_scans: ['07:30', '12:30', '18:30']
 backup:
   keep: 30
+# Pruned daily before the 19:00 backup, then VACUUM. Each signal keeps its first and latest snapshot.
+# Tech and AI only, everywhere (topic.py): pages, briefs, daily reports and RSS output show an item only after the AI digest
+# has read it, put it outside 大众热点 and given it at least this relevance (0–100). Off-topic items are kept but never shown.
+topic:
+  min_relevance: 60
+retention:
+  snapshot_days: 90
+  task_event_days: 30
 pi:
   max_runtime_seconds: 300
   max_tool_calls: 12

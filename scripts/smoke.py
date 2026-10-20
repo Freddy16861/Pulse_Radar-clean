@@ -11,7 +11,8 @@ def request(path, data=None):
 
 def scan():
     job = request('/scans', {})
-    until = time.monotonic()+120
+    # A full scan reads 25 sources (Reddit alone ~1 min, browser sources 20–60 s each): about 4 minutes.
+    until = time.monotonic()+600
     while time.monotonic() < until:
         task = request('/scans/'+job['task_id'])
         if task['status'] in ('succeeded','partial','failed','interrupted','cancelled'):

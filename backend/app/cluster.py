@@ -358,7 +358,9 @@ def manual_join(s, event_id, target_id):
 def story_of(s, event_ids):
     """event id -> story id for clustered events; the others are their own story (their id)."""
     ids = list(event_ids)
-    found = dict(s.execute(select(EventCluster.event_id, EventCluster.story_id).where(EventCluster.event_id.in_(ids), EventCluster.status == 'done')).all()) if ids else {}
+    done = select(EventCluster.event_id, EventCluster.story_id).where(EventCluster.status == 'done')
+    # SQLite caps bound parameters per statement; a long list reads every finished row instead.
+    found = dict(s.execute(done.where(EventCluster.event_id.in_(ids)) if len(ids) <= 500 else done).all()) if ids else {}
     return {i: found.get(i) or i for i in ids}
 
 def story_members(s, story_ids):

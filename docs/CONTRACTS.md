@@ -91,7 +91,7 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 `heat.py`（窗口、每来源一次与 24 小时半衰借鉴 AIHOT `events/hot.ts`），只读快照，不调模型。热度按故事算（未归组的事件自成一个故事）：取最近 48 小时内的观测，每个独立来源只算一次，贡献为 0.5^(距今小时/24)，用它在窗口内最后一次出现的时间。来源是榜单本身（`sources.id`）；按时间排列的订阅流（RSS、YouTube 频道、Instagram 账号）每个订阅源/账号各算一个来源，时间用帖子的发布时间（出现在订阅流里不代表有人关注）。同样算法回到 6 小时前（只用当时已有的观测）得到 heat_prev：故事最早的成员首次发现不到 6 小时、且 6 小时前没有观测的为 new；heat ≥ 1.5 × heat_prev 且至少多 0.75（约一个新来源）为 rising；其余为 steady / cooling。同一请求内只算一次（缓存在 Session.info）。
 
-参考优先级（`ranking.score`）= 50% × 相关度（含信源等级加分）+ 40% × 热度分（100 × (1 − e^(−热度/2))，一个新来源约 39、三个约 78）+ 10% × 榜位；热度取代原来的"首次发现距今小时"。`score_json` 增加 heat、heat_score、heat_trend、heat_trend_pct、heat_sources。`GET /api/events?sort=heat` 按热度排序。今日简报候选按同一优先级截取。趋势洞察 `hot`：至少 2 个独立来源的故事，按热度取前 10，附 trend、trend_pct、sources、platforms、合并的报道数。
+参考优先级（`ranking.score`）= 50% × 相关度（含信源等级加分）+ 40% × 热度分（100 × (1 − e^(−热度/2))，一个新来源约 39、三个约 78）+ 10% × 榜位；热度取代原来的"首次发现距今小时"。`score_json` 增加 heat、heat_score、heat_trend、heat_trend_pct、heat_sources。`GET /api/events?sort=heat` 按热度排序。`sort=priority|heat` 只排近 14 天首次出现的事件（`routes_events.RANK_WINDOW_DAYS`），一次批量算分（`routes_events.ranked`，与逐条 `event_data` 的分数一致），不再截取最新 2000 条；`total` 为窗口内的数量。`sort=latest` 不受窗口限制。今日简报候选按同一优先级截取。趋势洞察 `hot`：至少 2 个独立来源的故事，按热度取前 10，附 trend、trend_pct、sources、platforms、合并的报道数。
 
 ## 今日简报
 
@@ -126,3 +126,14 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 监听 loopback，检查 Host、Origin 与跨站请求。数据库开启 WAL/外键/busy_timeout；迁移通过 Alembic 管理，初始迁移是冻结的显式建表语句。
 
 SQLite backup API 一致性备份；不在写入时直接复制主库。调度使用本地时区、DB 时间为 UTC。时段账本限制启动补跑为最近的一个时段；系统睡眠期间不声称执行成功。
+
+## 2026-10-20 审计整改
+
+- `GET /api/health` 增加 `app: "PulseRadar"`，`start-server.bat` 以它判断 8765 端口上的确是本服务。
+- 本机访问检查只接受 Host `127.0.0.1` / `localhost`（不再接受测试客户端的 `testserver`）。
+- 定时扫描的 `feed` 适配器（RSS、YouTube、Reddit、网页列表）与预览相同，每一跳都校验解析地址为公网，失败为 `feed_url_not_public`。
+- 摘要补读 `sources.enrich(platform, items, cap, reader)`：`reader` 取 `scanning.reader`（`jina` 默认，限流或连续 3 次失败后本次改为直连读取；`direct`；`off`）。直连读取逐跳校验公网地址，只解析 HTML。
+- 订阅源与 OPML 用 defusedxml 解析：含实体声明的 XML 视为解析失败（`parse_failed` / `invalid_opml`），不展开。
+- 保留期（`retention.prune`，19:00 备份前）：删除早于 `retention.snapshot_days`（90）的快照，但每个条目保留第一次和最近一次；删除已结束超过 `retention.task_event_days`（30）天任务的 `task_events`；有删除时 VACUUM。结果写入调度账本 `last_prune`。
+- 科技与 AI 规则（`topic.on_topic` / `topic.on_topic_sql`，`topic.min_relevance` 默认 60）：`GET /api/events` 所有参数组合只返回符合规则的事件；`GET /api/categories` 不再返回 `大众热点`；`/api/briefs/{id}`、`/api/daily/{edition}` 与 `/feed/daily.xml` 读取时去掉已知不符合规则的条目（简报话题全部不符合则整题不显示）；`/api/feeds` 不列、`/feed/category/大众热点.xml` 返回 404；`/feed/selected.xml` 只含符合规则的线索；`brief.candidates` 与日报候选池只取符合规则的事件；故事成员卡片（`cluster.members`）不含不符合规则的报道，`size` 按显示的成员计。趋势洞察 `status` 增加 `collected_in_window`、`filtered_out`、`min_relevance`，`events_in_window` / `events_prev_window` 只计符合规则的事件。
+- AI 加工排队顺序（`digest.pending_events`）：信源等级 T1 → T1_5 → T2 → HOT，同级科技平台优先，再按新到旧。

@@ -184,3 +184,21 @@ def test_preview_reports_scan_errors(client, monkeypatch):
     assert response.status_code == 502 and response.json()['error_code'] in ('parse_failed', 'source_layout_changed')
     mock(monkeypatch, lambda request: httpx.Response(404))
     assert client.post('/api/sources/preview', json={'kind': 'rss', 'url': 'https://www.anthropic.com/rss.xml'}).json()['error_code'] == 'source_unavailable'
+
+async def test_scan_refuses_feeds_that_resolve_or_redirect_into_the_lan(monkeypatch):
+    # A saved feed can later move: the scan checks every hop like the preview does, not only when the address was saved.
+    public_dns(monkeypatch, {'rebind.example': ['192.168.1.5'], 'lan.example': ['10.1.2.3']})
+    seen = []
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(302, headers={'location': 'https://lan.example/admin'}) if request.url.host == 'hop.example' else httpx.Response(200, text=recent_rss())
+    mock(monkeypatch, handler)
+    batch = await fetch(rss_source('https://rebind.example/rss', 'https://hop.example/rss'), max_age_hours=168)
+    assert batch.status == 'failed' and batch.error_code == 'feed_url_not_public'
+    assert seen == ['hop.example']
+
+def test_feeds_with_entity_declarations_are_refused_not_expanded():
+    bomb = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]><rss><channel><item><title>&b;</title></item></channel></rss>'
+    import pytest
+    with pytest.raises(ValueError):
+        sources.parse_feed('rss', bomb)

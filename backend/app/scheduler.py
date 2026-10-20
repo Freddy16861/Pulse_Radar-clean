@@ -48,7 +48,11 @@ def scan_slot(slot):
     write_ledger(state)
 
 def daily_backup():
+    from .retention import prune
     state=read_ledger()
+    # Prune old history first so backups stay small; a failed prune never blocks the backup.
+    try:state['last_prune']={**prune(),'at':datetime.now(timezone.utc).isoformat()}
+    except Exception as exc:state['last_prune']={'error':type(exc).__name__,'at':datetime.now(timezone.utc).isoformat()}
     state['last_backup_file']=backup_database()
     state['last_backup_at']=datetime.now(timezone.utc).isoformat()
     write_ledger(state)

@@ -15,6 +15,8 @@ import re
 import time
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
+# Feeds and OPML files come from the network or the user: parse without DTDs or entity expansion.
+from defusedxml import ElementTree as SafeElementTree
 from bs4 import BeautifulSoup
 import hashlib
 import httpx
@@ -184,22 +186,66 @@ def reddit_hosted(url: str) -> bool:
     host = urlsplit(url).hostname or ''
     return host in ('reddit.com', 'redd.it') or host.endswith(('.reddit.com', '.redd.it'))
 
-async def enrich(platform: str, items: list[Item], cap: int = 30) -> int:
-    """Fill summaries for boards that list titles only. Best effort: a failed read keeps the item title-only."""
+# Consecutive Jina failures after which the rest of this pass reads article pages directly (rate limit: at once).
+JINA_TRIP = 3
+
+def html_excerpt(page: str, limit: int = 400) -> str | None:
+    """Leading prose of an article page read directly (no Jina): paragraphs of the article body, else its meta description."""
+    soup = BeautifulSoup(page, 'html.parser')
+    for tag in soup(['script', 'style', 'noscript', 'nav', 'header', 'footer', 'aside', 'form']):
+        tag.decompose()
+    picked = []
+    for p in (soup.find('article') or soup.find('main') or soup.body or soup).find_all('p'):
+        plain = clean_text(p.get_text(' ', strip=True), 10_000) or ''
+        if len(plain) < 60:
+            continue
+        picked.append(plain)
+        if sum(map(len, picked)) >= limit:
+            break
+    if picked:
+        return clean_text(' '.join(picked), limit)
+    meta = soup.find('meta', attrs={'property': 'og:description'}) or soup.find('meta', attrs={'name': 'description'})
+    return clean_text(meta.get('content'), limit) if meta and meta.get('content') else None
+
+async def enrich(platform: str, items: list[Item], cap: int = 30, reader: str = 'jina') -> int:
+    """Fill summaries for boards that list titles only. Best effort: a failed read keeps the item title-only.
+
+    reader: 'jina' (Jina Reader, falling back to a direct read when it is limited or down), 'direct' (never sends
+    article addresses to a third party) or 'off'. Direct reads go to addresses that came from the network, so
+    every hop must stay on public hosts (resolved_public).
+    """
+    if reader == 'off':
+        return 0
     # Anonymous Jina reads of reddit.com are blocked; only articles that Reddit posts link to are worth a try.
     targets = [item for item in items if not item.summary and not (platform == 'reddit' and reddit_hosted(item.url))][:cap]
     semaphore = asyncio.Semaphore(3)
-    async def one(client, item):
+    jina = {'on': reader == 'jina', 'failures': 0}
+    async def article(client, direct, url):
+        if jina['on']:
+            try:
+                text = (await get(client, 'https://r.jina.ai/' + url)).text
+                jina['failures'] = 0
+                return article_excerpt(text)
+            except (UpstreamError, httpx.HTTPError) as exc:
+                jina['failures'] += 1
+                if jina['failures'] >= JINA_TRIP or (isinstance(exc, UpstreamError) and exc.code == 'rate_limited'):
+                    jina['on'] = False
+        response = await get(direct, url)
+        if 'html' not in response.headers.get('content-type', 'text/html'):
+            return None
+        return html_excerpt(response.text)
+    async def one(client, direct, item):
         async with semaphore:
             try:
                 if platform == 'huggingface':
                     item.summary = readme_excerpt((await get(client, f'https://huggingface.co/{item.external_id}/raw/main/README.md')).text)
                 else:
-                    item.summary = article_excerpt((await get(client, 'https://r.jina.ai/' + item.url)).text)
+                    item.summary = await article(client, direct, item.url)
             except (UpstreamError, httpx.HTTPError, ValueError):
                 pass
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=BROWSER_HEADERS) as client:
-        await asyncio.gather(*(one(client, item) for item in targets))
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=BROWSER_HEADERS) as client, \
+            httpx.AsyncClient(timeout=20, follow_redirects=True, headers=BROWSER_HEADERS, event_hooks={'request': [resolved_public]}) as direct:
+        await asyncio.gather(*(one(client, direct, item) for item in targets))
     return sum(1 for item in targets if item.summary)
 
 # Boards that list no publication time; each entry's own API has it (HN submission time, GitHub repo creation time).
@@ -326,7 +372,7 @@ def feed_time(text: str | None) -> str | None:
 
 def parse_feed(platform: str, text: str) -> list[Item]:
     """RSS 2.0 or Atom entries, newest first. Ranks are recency order, not popularity."""
-    root = ElementTree.fromstring(text)
+    root = SafeElementTree.fromstring(text)
     feed_title = (root.findtext(ATOM + 'title') or root.findtext('channel/title') or '').strip() or None
     items = []
     for entry in root.iter(ATOM + 'entry'):
@@ -634,7 +680,9 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
     items, error, warning, raw_count = [], None, None, 0
     read = None
     try:
-        async with httpx.AsyncClient(timeout=45, follow_redirects=adapter != 'jina', headers=BROWSER_HEADERS) as client:
+        # Feed and list addresses are user-supplied: every hop of a scan, redirects included, must stay on public hosts (as in preview).
+        hooks = {'request': [resolved_public]} if adapter == 'feed' else {}
+        async with httpx.AsyncClient(timeout=45, follow_redirects=adapter != 'jina', headers=BROWSER_HEADERS, event_hooks=hooks) as client:
             if adapter == 'jina':
                 response = await get(client, 'https://r.jina.ai/' + source.url)
                 # Jina's Published Time may be a document publication date, not a
@@ -683,7 +731,7 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
 PREVIEW_ITEMS = 20
 
 def feed_title(text: str) -> str | None:
-    root = ElementTree.fromstring(text)
+    root = SafeElementTree.fromstring(text)
     return (root.findtext(ATOM + 'title') or root.findtext('channel/title') or '').strip() or None
 
 async def preview(kind: str, url: str, max_age_hours: int, entry: dict | None = None) -> dict:

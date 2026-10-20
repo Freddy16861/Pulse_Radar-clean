@@ -8,6 +8,8 @@ import re
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from xml.etree import ElementTree
+# Feeds and OPML files come from the network or the user: parse without DTDs or entity expansion.
+from defusedxml import ElementTree as SafeElementTree
 from xml.sax.saxutils import escape, quoteattr
 from .sources import canonical_url, public_url
 from .tiers import feed_tier
@@ -26,7 +28,7 @@ def parse(text: str) -> list[dict]:
     if re.search(r'<!\s*(DOCTYPE|ENTITY)', text, re.I):
         raise ValueError('invalid_opml')
     try:
-        root = ElementTree.fromstring(text.lstrip('﻿'))
+        root = SafeElementTree.fromstring(text.lstrip('﻿'))
     except ElementTree.ParseError:
         raise ValueError('invalid_opml')
     if root.tag.lower() != 'opml':

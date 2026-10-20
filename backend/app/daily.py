@@ -99,7 +99,9 @@ def build(s, edition: date):
         for item in d.content_json.get('items', []) + d.content_json.get('flash', []):
             seen_reports.update([item['event_id'], *(r['event_id'] for r in item.get('developments', []))])
     ignored = select(Feedback.event_id).where(Feedback.action == 'ignored')
-    pool = s.scalars(select(Event).where(Event.insight_json.is_not(None), Event.first_seen_at >= (start - timedelta(days=7)).isoformat(),
+    from .topic import on_topic_sql
+    # Tech and AI only (topic.py), on top of the tier bars below.
+    pool = s.scalars(select(Event).where(on_topic_sql(), Event.first_seen_at >= (start - timedelta(days=7)).isoformat(),
                                          Event.first_seen_at < end.isoformat(), ~Event.id.in_(ignored), event_listed())).all()
     news = [e for e in pool if start <= placed_at(e) < end and e.id not in seen_reports]
     info = report_rows(s, news)

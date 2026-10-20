@@ -1,5 +1,5 @@
 """按节奏判断断更, with the publication days real feeds listed on 2026-10-19."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from email.utils import format_datetime
 from types import SimpleNamespace
 import httpx

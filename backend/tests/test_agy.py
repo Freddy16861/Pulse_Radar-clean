@@ -75,6 +75,13 @@ def test_page_text_drops_scripts_and_markup():
     html = '<html><head><title>T &amp; U</title><style>p{}</style></head><body><script>steal()</script><p>One&nbsp;two</p><div>Three <b>four</b></div></body></html>'
     assert agy_tools.html_text(html) == 'Title: T & U\n\nOne\xa0two\nThree four'
 
+def test_lean_text_drops_badges_markup_and_unreadable_links():
+    readme = ('# Tool\n\n[![stars](https://img.shields.io/x.svg)](https://star-history.com/x)\n![shot](a.png)\n\n'
+              '<picture><source srcset="d.png"><img src="l.png" alt="UI"></picture>\n\n\n\n'
+              'Built on [pi](https://www.npmjs.com/package/pi) — see [the paper](https://arxiv.org/abs/1) and [docs](docs/README.md).\n'
+              '[ref]: https://example.com/x\n[paper]: https://arxiv.org/abs/2\n')
+    assert agy_tools.lean(readme) == ('# Tool\n\nBuilt on pi — see the paper (https://arxiv.org/abs/1) and docs.\n\n[paper]: https://arxiv.org/abs/2')
+
 def test_long_pages_come_in_parts_small_enough_for_agy(monkeypatch):
     text = ''.join(f'第{i}段 paragraph {i}. ' for i in range(3000))  # mixed CJK and ASCII, ~60k characters
     reads = []

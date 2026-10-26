@@ -27,10 +27,11 @@ ALLOWED = {'github.com', 'huggingface.co', 'news.ycombinator.com', 'arxiv.org', 
 # Hosts the direct read may reach on its own (a README behind an allowed repository); never requested by the model.
 DERIVED = {'raw.githubusercontent.com'}
 MAX_BYTES, MAX_CHARS = 500_000, 24_000
-# agy shows a tool result to the model only while it is small: measured on its own transcripts, results up to 6.4 KB
-# were shown and every one from 11.8 KB was replaced by "The output was large and was saved to: <file>", which the
-# model cannot open (the hook denies read_file). So a page comes in parts of at most this many bytes.
-PAGE_BYTES = 6_000
+# agy shows a tool result to the model only up to 10240 bytes of UTF-8 (measured with agy 1.4.7: 10240 shown, 10241 and
+# 3600 Chinese characters = 10800 bytes hidden). A larger one is replaced by "The output was large and was saved to:
+# <file>", which the model cannot open (the hook denies read_file). So a page comes in parts of at most this many
+# bytes, with a margin in case a later agy moves the limit.
+PAGE_BYTES = 9_500
 MAX_DIRECT_BYTES = 2_000_000  # raw HTML is bulky; only its text is kept
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
 # First path segments that are site pages, not repositories or models.
@@ -147,6 +148,21 @@ def is_front_page(url):
         path = path[1:]
     return bool(readme_urls(url)) and len(path) == 2
 
+MD_IMAGE = re.compile(r'!\[[^\]]*\]\([^)]*\)')
+MD_LINK = re.compile(r'(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+MD_REFERENCE = re.compile(r'^\s*\[[^\]]+\]:\s*\S+.*$', re.M)
+HTML_TAG = re.compile(r'</?(?:img|picture|source|br|hr|p|div|span|a|sup|sub|details|summary|kbd|b|i|em|strong|center|table|tr|td|th|thead|tbody|h[1-6])\b[^>]*>', re.I)
+
+def lean(text):
+    """The prose of a page without what costs parts and says nothing: images and badges, inline HTML, and link
+    addresses the reader could not open anyway (other hosts, relative paths). Allowed links keep their address."""
+    text = MD_IMAGE.sub('', text)
+    text = MD_LINK.sub(lambda m: f'{m.group(1)} ({m.group(2)})' if allowed(m.group(2)) and m.group(1).strip() else m.group(1), text)
+    text = MD_REFERENCE.sub(lambda m: m.group(0) if allowed(m.group(0).split(':', 1)[1].strip().split()[0]) else '', text)
+    text = HTML_TAG.sub('', text)
+    text = re.sub(r'[ \t]+\n', '\n', text)
+    return re.sub(r'\n{3,}', '\n\n', text).strip()
+
 def read(url):
     """(text, how): a front page's README first; then Jina; then the page itself, read directly."""
     if not allowed(url):
@@ -162,7 +178,8 @@ def read(url):
             if how == 'jina':
                 failure = str(exc) if isinstance(exc, ValueError) else 'source_unreachable'
             continue
-        if text.strip():
+        text = lean(text)
+        if text:
             return text[:MAX_CHARS], how
     raise ValueError(failure or 'empty_source')
 

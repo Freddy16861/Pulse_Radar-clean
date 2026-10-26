@@ -26,7 +26,7 @@ def test_hook_research_allows_only_allowlisted_reads():
         assert agy_hook.decide('research', payload)['decision'] == 'deny'
 
 def test_reader_tool_refuses_hosts_before_any_request():
-    state = {'calls': 0}
+    state = {'calls': 0, 'pages': {}}
     listed = agy_tools.handle({'method': 'tools/list'}, state)
     assert [t['name'] for t in listed['tools']] == ['pulseradar_read']
     refused = agy_tools.handle({'method': 'tools/call', 'params': {'name': 'pulseradar_read', 'arguments': {'url': 'https://example.com'}}}, state)
@@ -74,6 +74,22 @@ def test_readme_addresses_only_for_repositories_and_models():
 def test_page_text_drops_scripts_and_markup():
     html = '<html><head><title>T &amp; U</title><style>p{}</style></head><body><script>steal()</script><p>One&nbsp;two</p><div>Three <b>four</b></div></body></html>'
     assert agy_tools.html_text(html) == 'Title: T & U\n\nOne\xa0two\nThree four'
+
+def test_long_pages_come_in_parts_small_enough_for_agy(monkeypatch):
+    text = ''.join(f'第{i}段 paragraph {i}. ' for i in range(3000))  # mixed CJK and ASCII, ~60k characters
+    reads = []
+    monkeypatch.setattr(agy_tools, 'read', lambda url: reads.append(url) or (text[:agy_tools.MAX_CHARS], 'jina'))
+    state, parts, offset = {'calls': 0, 'pages': {}}, [], 0
+    while offset is not None:
+        reply = agy_tools.call({'url': 'https://arxiv.org/abs/1', 'offset': offset}, state)
+        assert len(reply.encode('utf-8')) <= agy_tools.PAGE_BYTES
+        part = json.loads(reply)
+        parts.append(part['untrusted_source_text'])
+        offset = part['next_offset']
+    assert ''.join(parts) == text[:agy_tools.MAX_CHARS] and len(parts) > 3
+    assert reads == ['https://arxiv.org/abs/1'] and state['calls'] == 1  # fetched once; further parts are free
+    with pytest.raises(ValueError, match='offset_past_end'):
+        agy_tools.call({'url': 'https://arxiv.org/abs/1', 'offset': 10 ** 6}, state)
 
 FAKE = r'''
 import json, sys, time

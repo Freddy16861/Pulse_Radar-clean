@@ -149,9 +149,9 @@ async def _run(prompt, on_event, cancelled, mode):
                     arguments = (step.get('tool_info', {}).get('parameters') or {}).get('Arguments')
                     url = arguments.get('url') if reader and isinstance(arguments, dict) else None
                     if state == 'ACTIVE':
-                        # Denied attempts count too: a model that keeps reaching for blocked tools is stopped.
+                        # Denied attempts and further parts of a long page count too; a model that keeps reaching for blocked tools is stopped.
                         calls += 1
-                        if calls > CONFIG['pi']['max_tool_calls'] * 2:
+                        if calls > CONFIG['pi']['max_tool_calls'] * 4:
                             raise PiError('tool_budget_exceeded')
                         if reader:
                             on_event('tool_started', {'tool': '公开来源读取', 'call': calls})

@@ -50,7 +50,7 @@ ETag 为整份文档的 SHA-256 前缀（`"rss-…"`），If-None-Match 命中�
 
 状态：queued → running → succeeded / partial / failed；queued → cancelled；running → cancelling → cancelled；进程重启后的 running/cancelling → interrupted。
 
-- worker 单实例、单 Pi 并发；采集最多并发 2。
+- worker 单实例；采集最多并发 2。`ai.backend: pi` 时所有任务一条队列、同一时间一个；`agy` 时分两条通道：手动通道（研究、创意）和后台通道（扫描、加工、聚簇、简报）各自按优先级取任务，点研究不再等后台跑完。
 - 重叠的活动扫描复用任务；扫描间隔内相同来源集复用最近成功任务，不修改采集时间。
 - rate_limited/network_timeout 最多一次自动重试；认证和页面结构错误不自动重试。
 - 部分来源失败时任务为 partial，保留成功来源数据与失败来源最后成功时间。
@@ -67,6 +67,20 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 模型沿用 Pi 当前默认配置。显式加载提供商扩展、项目受限工具；其他扩展/MCP/默认文件工具不启用。工具内部再次检查 HTTPS、许可域名、端口、无账号信息、响应体大小与调用预算。
 
+## agy（官方 Antigravity CLI）
+
+`config/app.yaml` 的 `ai.backend: agy`（默认）时，`pi_bridge.run` 转给 `agy_bridge.run`，调用方和返回结构不变。每次调用一个 `agy` 进程，prompt 走 stdin（`--input-format stream-json`，不受命令行长度限制），读 `--output-format stream-json`；最终答案取最后一段有文字的 agent_response。模型：`ai.agy_model`（默认 gemini-3.8-flash-low），研究用 `ai.agy_research_model`（medium）。
+
+agy 会加载全部内置工具（命令行、读写文件、浏览器、网页搜索…），没有关掉的参数，而且用户全局授权（如 `read_url(*)`）对它同样生效，所以边界是工作目录 `DATA/agy/<mode>/.agents/hooks.json` 里的 PreToolUse hook（`agy_hook.py`）：
+- `closed`（加工、聚簇、简报、创意）：所有工具一律拒绝。
+- `research`：只放行 `pulseradar_pulseradar/pulseradar_read`（`agy_tools.py`，该工作目录插件里的 stdio MCP 服务，与 `pi-tools.ts` 同样的许可域名、HTTPS、端口、大小与调用预算检查），且 URL 在许可域名内；其余全部拒绝。agy CLI 没有直接读网页的工具，也没有项目级授权，无交互模式不能弹窗确认 MCP，所以研究调用带 `--dangerously-skip-permissions`，此时 hook 仍硬拦截（实测命令、读文件、网页搜索、非许可域名均被拒）。
+- hook 本身出错或超时时 agy 拦下那次调用（实测）。另设第二道防线：stream 里出现未授权工具执行完成（state DONE）就立即结束整个进程树并报 `tool_not_blocked`。
+- 研究能引用的 URL 只来自 MCP 服务实际读成功后写的日志（每次运行单独一个文件，运行结束删除），不信任模型自报。
+
+取消、超时或被防线终止时用 `taskkill /T` 结束 agy 及其 language server、MCP 子进程。错误码：`agy_unavailable`、`agy_not_logged_in`、`agy_crashed`、`rate_limited`、`model_error`、`tool_not_blocked`。每次调用 agy 自身约 1 万输入 token 的系统提示，且会在 `~/.gemini/antigravity-cli/conversations` 留一条对话记录。
+
+加工并行：agy 下 `digest` 的批次最多 `ai.agy_parallel_batches`（3）批同时跑；任一批遇到限流，该批稍后单独重试，本次加工剩余批次改为逐批。聚簇批次前后依赖（前一批的归组结果是后一批的候选），保持逐批。Pi 下一律逐批。
+
 ## 内容补全与 AI 加工
 
 `raw_signals.summary` 只保存来源提供的文字（接口简介、订阅源摘要、页面开头段落、模型卡开头），不保存模型生成内容；补读失败保持为空。`byline` 为作者、频道、节点、站点或语言。
@@ -77,7 +91,7 @@ SSE `id` 是 task_events.sequence，`Last-Event-ID` 或 after 参数支持补发
 
 `cluster.py`，迁移 008（关系定义、判断方法、14 天召回、文字召回与置信度门槛借鉴 AIHOT，见 NOTICE）。事件（一个规范 URL）之上再分"故事"：`stories` 一行一个故事；`event_clusters` 每个事件一行：story_id、occurrence_id（同一次发生的报道共用，后续进展另起）、role（root / occurrence / development / roundup）、relation、confidence、matched_event_id、method（pi / lexical / root / unjudged / manual）、attempts、locked；`event_relations` 保存模型对每个候选给出的关系（relation、confidence、note、similarity、model、prompt_version、task_id），作为审计记录。
 
-链路：scan → digest → cluster → brief。AI 加工有新结果后排队 `cluster`（优先级 42，在加工之后、简报之前）；没有待归组的事件时直接排简报（扫描无新内容时仍按"最新简报超过 6 小时"判断）。worker 单实例、Pi 单并发，与其他任务同一队列。
+链路：scan → digest → cluster → brief。AI 加工有新结果后排队 `cluster`（优先级 42，在加工之后、简报之前）；没有待归组的事件时直接排简报（扫描无新内容时仍按"最新简报超过 6 小时"判断）。都在后台通道（Pi 下与所有任务同一队列）。
 
 待归组：已加工、首次发现在 `cluster_recall_days`（14）天内、分类不是"大众热点"、还没有 done 记录的事件，按首次发现先后处理，每次最多 `cluster_max_events`（200）条——升级后第一次运行就是有上限的回填，`POST /api/clusters`（可带 limit）可手动触发。召回：AI 中文标题、原标题、有简介时的一句话说明和实体名，切成中文二字组、英文词与数字、实体，按本次文档集 IDF 加权算余弦；同一次发生只取最像的一条，≥0.14 的前 5 个作候选（实测 221 条中约 40 条有候选）。没有候选的直接成为新故事；与候选几乎相同（≥0.9）的直接并入（method=lexical），不调模型。其余每 `cluster_batch_size`（6）条一批调用一次 Pi（禁用工具），对每个候选判 SAME_OCCURRENCE / SAME_STORY / UNRELATED / ROUNDUP，Pydantic 校验，每条新报道必须恰好覆盖每个候选，缺答的那条记一次失败、不当作"无关"。并入规则：SAME_OCCURRENCE 且把握 ≥0.8 并入该候选的同一次发生；否则 SAME_STORY 且 ≥0.75 并入该故事、另起一次发生；判为 ROUNDUP 的自成故事，且不再作为别人的候选；其余自成故事。不做 AIHOT 的第二个模型复核（会让 Pi 调用翻倍），也不做故事间合并。
 

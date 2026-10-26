@@ -14,7 +14,10 @@ from .cadence import merge as merge_days
 
 ACTIVE = ('queued', 'running', 'cancelling', 'retry_wait')
 TERMINAL = ('succeeded', 'partial', 'failed', 'cancelled', 'interrupted')
-WAKE = asyncio.Event()
+# One wake-up event per worker lane (see worker()).
+LANE_WAKE: dict[str, asyncio.Event] = {}
+# Research and video ideas: started by a click, so on agy they get a lane of their own.
+MANUAL = ('event_research', 'idea_studio')
 QUEUE_LOCK=threading.RLock()
 
 def serialized_queue(function):
@@ -31,7 +34,7 @@ def wake():
     if _LOOP is None:
         return  # Worker not started yet; it scans the queue on its first iteration.
     try:
-        _LOOP.call_soon_threadsafe(WAKE.set)
+        _LOOP.call_soon_threadsafe(lambda: [event.set() for event in LANE_WAKE.values()])
     except RuntimeError:
         pass  # Loop already closed during shutdown.
 
@@ -240,55 +243,72 @@ async def worker():
     global _LOOP
     _LOOP = asyncio.get_running_loop()
     recover()
+    from .pi_bridge import backend
+    # On agy a click on research or ideas starts at once instead of waiting behind a scan or a 10-batch digest.
+    # Pi keeps a single queue: one model run at a time.
+    if backend() == 'agy':
+        lanes = {'manual': Task.task_type.in_(MANUAL), 'background': Task.task_type.not_in(MANUAL)}
+    else:
+        lanes = {'all': None}
+    await asyncio.gather(*(lane(name, condition) for name, condition in lanes.items()))
+
+async def lane(name, condition):
+    wake_up = LANE_WAKE.setdefault(name, asyncio.Event())
     while True:
         with Session.begin() as s:
-            task = s.scalar(select(Task).where(Task.status == 'queued').order_by(Task.priority, Task.created_at).limit(1))
+            query = select(Task).where(Task.status == 'queued')
+            if condition is not None:
+                query = query.where(condition)
+            task = s.scalar(query.order_by(Task.priority, Task.created_at).limit(1))
             task_id = task.id if task else None
             kind = task.task_type if task else None
-            # Claim only if still queued; a concurrent cancel may have won in between.
+            # Claim only if still queued; a concurrent cancel (or the other lane) may have won in between.
             if task and s.execute(update(Task).where(Task.id == task_id, Task.status == 'queued').values(status='running', started_at=now())).rowcount:
                 emit(s, task_id, 'task_started')
             elif task:
                 continue
         if not task_id:
-            WAKE.clear()
+            wake_up.clear()
             try:
-                await asyncio.wait_for(WAKE.wait(), timeout=1)
+                await asyncio.wait_for(wake_up.wait(), timeout=1)
             except asyncio.TimeoutError:
                 pass
             continue
-        try:
-            if kind == 'scan':
-                await execute_scan(task_id)
-            elif kind == 'event_research':
-                from .research import execute_research
-                await execute_research(task_id)
-            elif kind == 'idea_studio':
-                from .creative import execute_idea
-                await execute_idea(task_id)
-            elif kind == 'digest':
-                from .digest import execute_digest
-                await execute_digest(task_id)
-            elif kind == 'cluster':
-                from .cluster import execute_cluster
-                await execute_cluster(task_id)
-            elif kind == 'brief':
-                from .brief import execute_brief
-                await execute_brief(task_id)
-            else:
-                raise ValueError('unknown_task_type')
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            # Without this the traceback is lost: the task only records internal_error.
-            logging.getLogger(__name__).exception('task %s (%s) failed', task_id, kind)
-            with Session.begin() as s:
-                task = s.get(Task, task_id)
-                task.status = 'failed'
-                task.finished_at = now()
-                task.error_code = 'internal_error'
-                task.error_message = '执行异常，请查看诊断并重试；未保存为成功。'
-                emit(s, task_id, 'task_failed', {'error_code': 'internal_error'})
-                for run in s.scalars(select(FetchRun).where(FetchRun.task_id==task_id,FetchRun.status=='running')):
-                    run.status,run.error_code,run.finished_at='failed','internal_error',now()
-                    s.get(Source,run.source_id).last_error='internal_error'
+        await execute(task_id, kind)
+
+async def execute(task_id, kind):
+    try:
+        if kind == 'scan':
+            await execute_scan(task_id)
+        elif kind == 'event_research':
+            from .research import execute_research
+            await execute_research(task_id)
+        elif kind == 'idea_studio':
+            from .creative import execute_idea
+            await execute_idea(task_id)
+        elif kind == 'digest':
+            from .digest import execute_digest
+            await execute_digest(task_id)
+        elif kind == 'cluster':
+            from .cluster import execute_cluster
+            await execute_cluster(task_id)
+        elif kind == 'brief':
+            from .brief import execute_brief
+            await execute_brief(task_id)
+        else:
+            raise ValueError('unknown_task_type')
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        # Without this the traceback is lost: the task only records internal_error.
+        logging.getLogger(__name__).exception('task %s (%s) failed', task_id, kind)
+        with Session.begin() as s:
+            task = s.get(Task, task_id)
+            task.status = 'failed'
+            task.finished_at = now()
+            task.error_code = 'internal_error'
+            task.error_message = '执行异常，请查看诊断并重试；未保存为成功。'
+            emit(s, task_id, 'task_failed', {'error_code': 'internal_error'})
+            for run in s.scalars(select(FetchRun).where(FetchRun.task_id==task_id,FetchRun.status=='running')):
+                run.status,run.error_code,run.finished_at='failed','internal_error',now()
+                s.get(Source,run.source_id).last_error='internal_error'

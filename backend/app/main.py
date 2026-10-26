@@ -86,14 +86,16 @@ def profiles():
 
 @app.get('/api/diagnostics')
 def diagnostics():
-    from .pi_bridge import runtime_command, PiError
+    from .pi_bridge import backend, runtime_command, PiError
     try:
         runtime_command()
         pi_status = 'installed'
     except PiError as exc:
         pi_status = exc.code
     from .scheduler import read_ledger
-    return {'pi': {'status': pi_status, 'automatic_research': False, 'tools':['pulseradar_read']}, 'reader': 'Jina Reader (Agent Reach)', 'scheduler_enabled': CONFIG['scheduler']['enabled'], 'daily_scans':CONFIG['scheduler']['daily_scans'], 'scheduler_state':read_ledger(), 'sources': routes_sources.sources(), 'note': '渠道 doctor 健康不等于榜单采集成功；请查看每个来源最后一次实际扫描。'}
+    ai = CONFIG.get('ai', {})
+    model = ai.get('agy_model') if backend() == 'agy' else 'Pi 默认模型'
+    return {'pi': {'status': pi_status, 'backend': backend(), 'model': model, 'automatic_research': False, 'tools':['pulseradar_read']}, 'reader': 'Jina Reader (Agent Reach)', 'scheduler_enabled': CONFIG['scheduler']['enabled'], 'daily_scans':CONFIG['scheduler']['daily_scans'], 'scheduler_state':read_ledger(), 'sources': routes_sources.sources(), 'note': '渠道 doctor 健康不等于榜单采集成功；请查看每个来源最后一次实际扫描。'}
 
 class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)

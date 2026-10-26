@@ -29,7 +29,9 @@ def load(keys=None):
             for sig in e['signals']:
                 run = FetchRun(source_id=SOURCE[sig['platform']], task_id=task.id); s.add(run); s.flush()
                 signal = Signal(platform=sig['platform'], external_id=sig['external_id'], canonical_url=sig['url'], title=e['title'], byline=sig['byline'],
-                                tier=sig['tier'], published_at=sig['published_at'] or seen, first_seen_at=seen)
+                                tier=sig['tier'], first_seen_at=seen,
+                                # Shift publication too, or the fixture ages into 旧文不刷屏 and drops out of the list.
+                                published_at=(datetime.fromisoformat(sig['published_at']) + shift).isoformat() if sig['published_at'] else seen)
                 s.add(signal); s.flush()
                 s.add(EventSignal(event_id=event.id, signal_id=signal.id))
                 s.add(Snapshot(source_id=SOURCE[sig['platform']], signal_id=signal.id, fetch_run_id=run.id, rank=1, metrics_json={}))

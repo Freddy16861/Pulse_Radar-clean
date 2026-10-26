@@ -1,6 +1,6 @@
 # PulseRadar · 脉冲雷达
 
-个人本机 AI/科技情报与视频选题台。真实来源 → 去重事件 → Pi 证据研究 → 三角度创意稿 → 人工编辑与 Markdown 导出。
+个人本机 AI/科技情报与视频选题台。真实来源 → 去重事件 → AI 证据研究 → 三角度创意稿 → 人工编辑与 Markdown 导出。
 
 ## 功能概览
 
@@ -11,6 +11,16 @@
 - 趋势洞察数据看板、事件工作台（研究证据、三角度选题稿、草稿版本）、任务中心、设置页（来源健康、断更判断、产出频率、OPML、订阅试抓）。
 - 本机 RSS 输出：`/feed/daily.xml`、`/feed/selected.xml`、`/feed/category/<分类>.xml`。
 - 定时扫描 07:30 / 12:30 / 18:30，19:00 清理旧记录并备份；时区 `Asia/Shanghai`，仅监听 `127.0.0.1:8765`。
+
+## AI 层：官方 agy CLI（默认）或 Pi
+
+用到模型的只有 5 处：AI 加工、事件聚簇、今日简报（随扫描自动串起来），证据研究、选题稿（手动点）。抓取、去重、热度、排序、规则日报、趋势看板、RSS 输出都不调用模型。
+
+- 默认 `config/app.yaml` 的 `ai.backend: agy`：用官方 Antigravity CLI（`agy`）和你在 agy 里登录的账号，不经过 Pi。需要先在终端运行一次 `agy` 登录；可执行文件自动从 PATH 或 `%LOCALAPPDATA%\antigravity` 查找，找不到时用环境变量 `PULSERADAR_AGY` 指定路径。
+- 模型：加工/聚簇/简报/选题用 `ai.agy_model`（gemini-3.8-flash-low，实测一批 20 条约 30 秒），研究用 `ai.agy_research_model`（medium）。
+- agy 下 AI 加工最多 3 批同时跑（`ai.agy_parallel_batches`），遇到限流自动降为逐批；研究和选题稿走独立通道，后台正在扫描或加工时点了也立即开始。
+- 安全：agy 自带命令行、读写文件、浏览器等工具且不能关闭，PulseRadar 在专用工作目录 `data/agy/` 用 hook 拦截全部工具调用；只有研究能用项目自带的 `pulseradar_read`，且只能读许可域名的公开页面。不修改你全局的 agy 配置。详见 [接口与数据契约](docs/CONTRACTS.md) 的 agy 一节。
+- 切回 Pi：把 `ai.backend` 改成 `pi` 后重启服务，行为与改造前相同（单队列、逐批）。改造前的版本另有 git 标签 `baseline-pi-before-agy`。
 
 每项功能的具体规则、阈值和实测记录见 [功能说明](docs/FEATURES.md)。
 
@@ -71,13 +81,13 @@ python scripts/audit.py --pi
 - `logs/tasks.jsonl`：受控任务阶段和工具摘要，DB 的 `task_events` 是正式记录。
 - 保留期（`config/app.yaml` 的 `retention`）：每天 19:00 备份前清理 90 天前的榜位/互动快照（每个条目保留第一次和最近一次）和 30 天前已结束任务的进度记录，然后压缩数据库；任务本身、条目、事件、简报都不删除。结果记在 `data/scheduler-state.json` 的 `last_prune`。
 - 频道画像和人工草稿存于数据库；用户手动修改草稿会生成新版本。
-- 默认复用 Pi 的 provider/model，不复制凭据；Antigravity 提供商仅加载已安装的入口。
+- `ai.backend: pi` 时复用 Pi 的 provider/model，不复制凭据；Antigravity 提供商仅加载已安装的入口。
 
 如 Pi 安装位置不能自动发现，可通过环境变量 `PULSERADAR_PI_ENTRY` 指定 CLI 的 JavaScript 入口。不得将密钥写入这个变量。
 
 ## 数据与能力限制
 
-排序使用频道相关度、信源等级、事件热度与榜位，是低置信度启发式，不是爆款概率；热度只数我们采集到的来源，没有覆盖到的平台不计入。没有可靠发布时间和互动指标时保持为空。跨平台合并：相同规范化 URL 直接合并；不同 URL 由事件聚簇（文字召回 + Pi 判断）归成同一事件，每次判断都保存在 event_relations 里可查，判断错了可在详情页拆开。
+排序使用频道相关度、信源等级、事件热度与榜位，是低置信度启发式，不是爆款概率；热度只数我们采集到的来源，没有覆盖到的平台不计入。没有可靠发布时间和互动指标时保持为空。跨平台合并：相同规范化 URL 直接合并；不同 URL 由事件聚簇（文字召回 + 模型判断）归成同一事件，每次判断都保存在 event_relations 里可查，判断错了可在详情页拆开。
 
 Jina Reader 可能返回缓存；采集时间不等于原文发布时间或页面实时更新时间。`Published Time` 元数据不作为缓存新鲜度证明。
 

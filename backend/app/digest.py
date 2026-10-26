@@ -3,6 +3,7 @@
 The model only restates what sources said (title, source-provided summary, real counts);
 it adds no facts. Items without a summary are marked title_only so the UI can say so.
 """
+import asyncio
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -12,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from .db import Session
 from .models import Event, EventSignal, Profile, Signal, Snapshot, Source, Task, now
-from .pi_bridge import PiError, run, runtime_command
+from .pi_bridge import PiError, parallel_batches, run, runtime_command
 from .settings import CONFIG
 from .tasks import ACTIVE, emit, serialized_queue, wake
 
@@ -41,6 +42,9 @@ def digest_input(s, event):
         snapshot = s.scalar(select(Snapshot).where(Snapshot.signal_id == signal.id).order_by(Snapshot.observed_at.desc()).limit(1))
         sources.append({'platform': signal.platform, 'byline': signal.byline, 'tier': signal.tier, 'rank': snapshot.rank if snapshot else None, 'metrics': snapshot.metrics_json if snapshot else {}})
     return {'event_id': event.id, 'title': event.title, 'summary': lead.summary if lead else None, 'sources': sources}
+
+# Seconds to wait before retrying a rate-limited batch alone.
+RATE_LIMIT_PAUSE = 15
 
 # Bump when the digest output contract changes so existing insights are regenerated once.
 DIGEST_VERSION = 2
@@ -153,28 +157,41 @@ async def execute_digest(task_id):
             return s.get(Task, task_id).status == 'cancelling'
     chunks = [pending[i:i + size] for i in range(0, len(pending), size)]
     processed, failed, errors, stopped = 0, 0, [], False
-    for index, chunk in enumerate(chunks, 1):
-        if cancelled():
-            stopped = True
-            break
-        on_event('phase_changed', {'phase': f'AI 加工第 {index}/{len(chunks)} 批（{len(chunk)} 条）'})
-        try:
-            result = await run(build_prompt([item for item, _ in chunk], topics), on_event, cancelled, tools=False)
-            insights = parse_digest(result.text, {item['event_id'] for item, _ in chunk})
-        except PiError as exc:
-            if exc.code == 'cancelled':
+    queue = list(enumerate(chunks, 1))
+    lanes = {'width': parallel_batches()}
+    async def lane(number):
+        nonlocal processed, failed, stopped
+        # Lanes beyond the first stop taking batches once a rate limit narrowed the digest to one at a time.
+        while queue and not stopped and number < lanes['width']:
+            index, chunk = queue.pop(0)
+            if cancelled():
                 stopped = True
                 break
-            failed += 1
-            errors.append(exc.code)
-            continue
-        inputs = {item['event_id']: (item, digest) for item, digest in chunk}
-        with Session.begin() as s:
-            for insight in insights:
-                item, digest = inputs[insight.event_id]
-                s.get(Event, insight.event_id).insight_json = {**insight.model_dump(exclude={'event_id'}), 'basis': 'summary' if item['summary'] else 'title_only',
-                                                               'input_hash': digest, 'model': result.model, 'processed_at': now()}
-        processed += len(insights)
+            on_event('phase_changed', {'phase': f'AI 加工第 {index}/{len(chunks)} 批（{len(chunk)} 条）'})
+            try:
+                result = await run(build_prompt([item for item, _ in chunk], topics), on_event, cancelled, tools=False)
+                insights = parse_digest(result.text, {item['event_id'] for item, _ in chunk})
+            except PiError as exc:
+                if exc.code == 'cancelled':
+                    stopped = True
+                    break
+                if exc.code == 'rate_limited' and lanes['width'] > 1:
+                    lanes['width'] = 1
+                    queue.insert(0, (index, chunk))  # try this batch again, alone
+                    on_event('phase_changed', {'phase': '模型限流，剩余批次改为逐批加工'})
+                    await asyncio.sleep(RATE_LIMIT_PAUSE)
+                    continue
+                failed += 1
+                errors.append(exc.code)
+                continue
+            inputs = {item['event_id']: (item, digest) for item, digest in chunk}
+            with Session.begin() as s:
+                for insight in insights:
+                    item, digest = inputs[insight.event_id]
+                    s.get(Event, insight.event_id).insight_json = {**insight.model_dump(exclude={'event_id'}), 'basis': 'summary' if item['summary'] else 'title_only',
+                                                                   'input_hash': digest, 'model': result.model, 'processed_at': now()}
+            processed += len(insights)
+    await asyncio.gather(*(lane(number) for number in range(lanes['width'])))
     with Session.begin() as s:
         task = s.get(Task, task_id)
         if stopped:

@@ -1,4 +1,8 @@
-"""Bounded JSONL RPC client; only explicitly loaded, reviewed tools are enabled."""
+"""Bounded JSONL RPC client; only explicitly loaded, reviewed tools are enabled.
+
+Also the one entry point for the AI layer: run() and runtime_command() go to Pi or, with
+`ai.backend: agy` in config/app.yaml, to the official Antigravity CLI (agy_bridge.py).
+"""
 import asyncio
 from dataclasses import dataclass
 import json
@@ -20,7 +24,26 @@ class PiResult:
     read_urls: set[str]
     tool_calls: int
 
+def backend():
+    return CONFIG.get('ai', {}).get('backend', 'pi')
+
 def runtime_command():
+    if backend() == 'agy':
+        from . import agy_bridge
+        return agy_bridge.runtime_command()
+    return pi_runtime_command()
+
+async def run(prompt, on_event, cancelled, tools=True):
+    if backend() == 'agy':
+        from . import agy_bridge
+        return await agy_bridge.run(prompt, on_event, cancelled, tools)
+    return await run_pi(prompt, on_event, cancelled, tools)
+
+def parallel_batches():
+    """How many digest batches may run side by side: Pi always one, agy as configured."""
+    return max(1, int(CONFIG.get('ai', {}).get('agy_parallel_batches', 1))) if backend() == 'agy' else 1
+
+def pi_runtime_command():
     configured = os.environ.get('PULSERADAR_PI_ENTRY')
     wrapper = shutil.which('pi.cmd') or shutil.which('pi')
     entry = Path(configured) if configured else Path(wrapper).parent / 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js' if wrapper else None
@@ -41,8 +64,8 @@ def runtime_command():
         args += ['-e', str(provider)]
     return args
 
-async def run(prompt, on_event, cancelled, tools=True):
-    args = runtime_command()
+async def run_pi(prompt, on_event, cancelled, tools=True):
+    args = pi_runtime_command()
     env = dict(os.environ)
     env['PULSERADAR_MAX_CALLS'] = str(CONFIG['pi']['max_tool_calls'])
     env['PULSERADAR_ENABLE_READ'] = '1' if tools else '0'

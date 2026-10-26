@@ -77,6 +77,8 @@ agy 会加载全部内置工具（命令行、读写文件、浏览器、网页�
 - hook 本身出错或超时时 agy 拦下那次调用（实测）。另设第二道防线：stream 里出现未授权工具执行完成（state DONE）就立即结束整个进程树并报 `tool_not_blocked`。
 - 研究能引用的 URL 只来自 MCP 服务实际读成功后写的日志（每次运行单独一个文件，运行结束删除），不信任模型自报。
 
+研究读网页（`agy_tools.py` 与 `pi-tools.ts` 相同），不需要任何 key：GitHub 仓库首页、Hugging Face 模型/数据集/Space 首页直接读 README（`raw.githubusercontent.com/<owner>/<repo>/HEAD/README.md`、`/raw/main/README.md`），因为 Jina 给这类页面的 Markdown 前 2.4 万字几乎全是导航（实测研究因此读不到正文）；README 读不到（如需登录的模型卡 401）再走下面的顺序。其他页面先走 Jina Reader；匿名 Jina 每个 IP 每分钟 20 次、且与扫描补读共用，被拒（403/429）或失败时直接读页面本身，只保留可见文字（去掉 script/style/标签）。仓库内的其他页面（issue、release…）绝不拿 README 顶替，否则证据与链接对不上。直接读只跟随仍在许可域名内的跳转（最多 3 次），原始 HTML 上限 2 MB，输出仍截到 2.4 万字；`raw.githubusercontent.com` 只能由这一步自己生成，模型不能直接请求。都失败时报 Jina 的错误码。返回里 `read_via` 为 jina / readme / direct。实测 openai.com 直接读会被其防护拦截（403）。
+
 取消、超时或被防线终止时用 `taskkill /T` 结束 agy 及其 language server、MCP 子进程。错误码：`agy_unavailable`、`agy_not_logged_in`、`agy_crashed`、`rate_limited`、`model_error`、`tool_not_blocked`。每次调用 agy 自身约 1 万输入 token 的系统提示，且会在 `~/.gemini/antigravity-cli/conversations` 留一条对话记录。
 
 加工并行：agy 下 `digest` 的批次最多 `ai.agy_parallel_batches`（3）批同时跑；任一批遇到限流，该批稍后单独重试，本次加工剩余批次改为逐批。聚簇批次前后依赖（前一批的归组结果是后一批的候选），保持逐批。Pi 下一律逐批。

@@ -34,6 +34,47 @@ def test_reader_tool_refuses_hosts_before_any_request():
     with pytest.raises(LookupError):
         agy_tools.handle({'method': 'resources/list'}, state)
 
+def test_reader_reads_front_pages_as_readme_and_falls_back_when_jina_refuses(monkeypatch):
+    def refused(url):
+        raise ValueError('source_http_403')
+    fetched = []
+    def direct(url):
+        fetched.append(url)
+        if url.endswith('README.md') and 'huggingface' in url:
+            raise ValueError('source_http_401')  # gated model card
+        return f'text of {url}'
+    monkeypatch.setattr(agy_tools, 'read_jina', refused)
+    monkeypatch.setattr(agy_tools, 'fetch_direct', direct)
+    jina_calls = []
+    monkeypatch.setattr(agy_tools, 'read_jina', lambda url: jina_calls.append(url) or refused(url))
+    assert agy_tools.read('https://github.com/org/repo') == ('text of https://raw.githubusercontent.com/org/repo/HEAD/README.md', 'readme')
+    assert agy_tools.read('https://huggingface.co/org/model') == ('text of https://huggingface.co/org/model', 'direct')
+    assert agy_tools.read('https://www.anthropic.com/news') == ('text of https://www.anthropic.com/news', 'direct')
+    assert fetched == ['https://raw.githubusercontent.com/org/repo/HEAD/README.md', 'https://huggingface.co/org/model/raw/main/README.md',
+                       'https://huggingface.co/org/model', 'https://www.anthropic.com/news']
+    # A front page goes straight to its README; Jina is asked only when that fails.
+    assert jina_calls == ['https://huggingface.co/org/model', 'https://www.anthropic.com/news']
+    fetched.clear()
+    # A page inside a repository is never answered with the README: Jina, then the page itself.
+    assert agy_tools.read('https://github.com/org/repo/issues/3') == ('text of https://github.com/org/repo/issues/3', 'direct')
+    assert jina_calls[-1] == 'https://github.com/org/repo/issues/3' and fetched == ['https://github.com/org/repo/issues/3']
+    def down(url):
+        raise ValueError('source_http_503')
+    monkeypatch.setattr(agy_tools, 'fetch_direct', down)
+    with pytest.raises(ValueError, match='source_http_403'):  # Jina's reason is what research reports
+        agy_tools.read('https://arxiv.org/abs/1')
+
+def test_readme_addresses_only_for_repositories_and_models():
+    assert agy_tools.readme_urls('https://github.com/org/repo/tree/main/src') == ['https://raw.githubusercontent.com/org/repo/HEAD/README.md']
+    assert agy_tools.readme_urls('https://github.com/trending/python') == []
+    assert agy_tools.readme_urls('https://huggingface.co/datasets/org/data') == ['https://huggingface.co/datasets/org/data/raw/main/README.md']
+    assert agy_tools.readme_urls('https://huggingface.co/papers/2410.1') == []
+    assert agy_tools.readme_urls('https://arxiv.org/abs/1') == []
+
+def test_page_text_drops_scripts_and_markup():
+    html = '<html><head><title>T &amp; U</title><style>p{}</style></head><body><script>steal()</script><p>One&nbsp;two</p><div>Three <b>four</b></div></body></html>'
+    assert agy_tools.html_text(html) == 'Title: T & U\n\nOne\xa0two\nThree four'
+
 FAKE = r'''
 import json, sys, time
 sys.stdin.buffer.read()

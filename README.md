@@ -19,7 +19,7 @@
 - 默认 `config/app.yaml` 的 `ai.backend: agy`：用官方 Antigravity CLI（`agy`）和你在 agy 里登录的账号，不经过 Pi。需要先在终端运行一次 `agy` 登录；可执行文件自动从 PATH 或 `%LOCALAPPDATA%\antigravity` 查找，找不到时用环境变量 `PULSERADAR_AGY` 指定路径。
 - 模型：加工/聚簇/简报/选题用 `ai.agy_model`（gemini-3.8-flash-low，实测一批 20 条约 30 秒），研究用 `ai.agy_research_model`（medium）。
 - agy 下 AI 加工最多 3 批同时跑（`ai.agy_parallel_batches`），遇到限流自动降为逐批；研究和选题稿走独立通道，后台正在扫描或加工时点了也立即开始。
-- 安全：agy 自带命令行、读写文件、浏览器等工具且不能关闭，PulseRadar 在专用工作目录 `data/agy/` 用 hook 拦截全部工具调用；只有研究能用项目自带的 `pulseradar_read`，且只能读许可域名的公开页面。不修改你全局的 agy 配置。详见 [接口与数据契约](docs/CONTRACTS.md) 的 agy 一节。
+- 安全：agy 自带命令行、读写文件、浏览器等工具且不能关闭，PulseRadar 在专用工作目录 `data/agy/` 用 hook 拦截全部工具调用；只有研究能用项目自带的 `pulseradar_read`，且只能读许可域名的公开页面。GitHub 仓库、Hugging Face 模型首页直接读 README；其他页面先用 Jina Reader，Jina 限流或拒绝时自动直接读原网页。不需要申请任何 key。不修改你全局的 agy 配置。详见 [接口与数据契约](docs/CONTRACTS.md) 的 agy 一节。
 - 切回 Pi：把 `ai.backend` 改成 `pi` 后重启服务，行为与改造前相同（单队列、逐批）。改造前的版本另有 git 标签 `baseline-pi-before-agy`。
 
 每项功能的具体规则、阈值和实测记录见 [功能说明](docs/FEATURES.md)。

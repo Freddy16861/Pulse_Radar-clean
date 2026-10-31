@@ -21,10 +21,10 @@ GENERIC = {'ai', 'llm', 'llms', 'agent', 'agents', 'aiagent', '开源', '大模�
            'reddit', 'x', 'twitter', 'instagram', 'ins', 'facebook', 'fb', 'tiktok', 'reels',
            'weibo', '微博', 'douyin', '抖音', 'toutiao', '头条', '今日头条', 'baidu', '百度', 'juejin', '掘金', '热搜'}
 # The one metric per platform whose growth means "more people are paying attention".
-PRIMARY = {'hackernews': ('points', '分'), 'github': ('stars', '星'), 'huggingface': ('likes', '赞'), 'bilibili': ('view', '播放'),
-           'v2ex': ('replies', '回复'), 'zhihu': ('heat', '热度'), 'youtube': ('views', '播放'),
-           'x': ('posts', '帖'), 'instagram': ('like_count', '赞'), 'facebook': ('reactions', '赞'), 'tiktok': ('playCount', '播放'),
-           'weibo': ('heat', '热度'), 'douyin': ('hot_value', '热度'), 'toutiao': ('heat', '热度'), 'juejin': ('view', '阅读')}
+PRIMARY = {'hackernews': ('points', 'points'), 'github': ('stars', 'stars'), 'huggingface': ('likes', 'likes'), 'bilibili': ('view', 'plays'),
+           'v2ex': ('replies', 'replies'), 'zhihu': ('heat', 'heat'), 'youtube': ('views', 'plays'),
+           'x': ('posts', 'posts'), 'instagram': ('like_count', 'likes'), 'facebook': ('reactions', 'likes'), 'tiktok': ('playCount', 'plays'),
+           'weibo': ('heat', 'heat'), 'douyin': ('hot_value', 'heat'), 'toutiao': ('heat', 'heat'), 'juejin': ('view', 'reads')}
 
 
 def entity_key(name):

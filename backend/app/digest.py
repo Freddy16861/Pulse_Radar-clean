@@ -167,7 +167,7 @@ async def execute_digest(task_id):
             if cancelled():
                 stopped = True
                 break
-            on_event('phase_changed', {'phase': f'AI 加工第 {index}/{len(chunks)} 批（{len(chunk)} 条）'})
+            on_event('phase_changed', {'phase': f'AI 加工第 {index}/{len(chunks)} 批（{len(chunk)} 条）', 'key': 'log.digestBatch', 'vars': {'index': index, 'total': len(chunks), 'n': len(chunk)}})
             try:
                 result = await run(build_prompt([item for item, _ in chunk], topics), on_event, cancelled, tools=False)
                 insights = parse_digest(result.text, {item['event_id'] for item, _ in chunk})
@@ -178,7 +178,7 @@ async def execute_digest(task_id):
                 if exc.code == 'rate_limited' and lanes['width'] > 1:
                     lanes['width'] = 1
                     queue.insert(0, (index, chunk))  # try this batch again, alone
-                    on_event('phase_changed', {'phase': '模型限流，剩余批次改为逐批加工'})
+                    on_event('phase_changed', {'phase': '模型限流，剩余批次改为逐批加工', 'key': 'log.digestRateLimited'})
                     await asyncio.sleep(RATE_LIMIT_PAUSE)
                     continue
                 failed += 1
@@ -202,7 +202,7 @@ async def execute_digest(task_id):
             task.status = 'partial' if failed else 'succeeded'
             task.error_code = errors[0] if errors else None
         task.finished_at = now()
-        emit(s, task_id, 'task_' + task.status, {'processed': processed, 'failed_batches': failed, 'summary': f'已加工 {processed} 条'})
+        emit(s, task_id, 'task_' + task.status, {'processed': processed, 'failed_batches': failed, 'summary': f'已加工 {processed} 条', 'key': 'log.digestDone', 'vars': {'n': processed}})
         status = task.status
     if status in ('succeeded', 'partial') and processed:
         # Chain: digest → cluster → brief (cluster queues the brief itself, or right away when nothing is pending).

@@ -134,7 +134,7 @@ async def execute_brief(task_id):
     def cancelled():
         with Session() as s:
             return s.get(Task, task_id).status == 'cancelling'
-    on_event('phase_changed', {'phase': f'从 {len(items)} 条加工结果中合并话题、编写简报'})
+    on_event('phase_changed', {'phase': f'从 {len(items)} 条加工结果中合并话题、编写简报', 'key': 'log.briefWriting', 'vars': {'n': len(items)}})
     try:
         if not items:
             raise PiError('nothing_to_brief')
@@ -160,4 +160,4 @@ async def execute_brief(task_id):
         s.flush()
         task = s.get(Task, task_id)
         task.status, task.result_ref, task.finished_at = 'succeeded', brief.id, now()
-        emit(s, task_id, 'task_succeeded', {'result_id': brief.id, 'summary': f'简报已生成：{len(topics)} 个话题'})
+        emit(s, task_id, 'task_succeeded', {'result_id': brief.id, 'summary': f'简报已生成：{len(topics)} 个话题', 'key': 'log.briefDone', 'vars': {'n': len(topics)}})

@@ -52,7 +52,7 @@ def test_momentum_ranks_against_each_platforms_typical_pace():
     momentum = build()['momentum']
     assert {m['platform'] for m in momentum} == {'hackernews', 'bilibili'}  # flat GitHub item excluded
     top = momentum[0]
-    assert top['rate'] > 0 and top['hours'] == 2.0 and top['unit'] in ('分', '播放')
+    assert top['rate'] > 0 and top['hours'] == 2.0 and top['unit'] in ('points', 'plays')
     hn = [m for m in momentum if m['platform'] == 'hackernews']
     assert hn[0]['delta'] == 200 and hn[0]['rate'] == 100.0
 

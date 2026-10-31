@@ -424,7 +424,7 @@ async def execute_cluster(task_id):
             return s.get(Task, task_id).status == 'cancelling'
     counts = Counter()
     errors, failed_batches, in_row, stopped, batches = [], 0, 0, False, 0
-    on_event('phase_changed', {'phase': f'事件聚簇：{len(queue)} 条新线索，对照近 {RECALL_DAYS} 天 {len(pool)} 条已归组线索'})
+    on_event('phase_changed', {'phase': f'事件聚簇：{len(queue)} 条新线索，对照近 {RECALL_DAYS} 天 {len(pool)} 条已归组线索', 'key': 'log.clusterStart', 'vars': {'n': len(queue), 'days': RECALL_DAYS, 'pool': len(pool)}})
     while queue:
         if cancelled():
             stopped = True
@@ -452,7 +452,7 @@ async def execute_cluster(task_id):
         if not batch:
             continue
         batches += 1
-        on_event('phase_changed', {'phase': f'事件聚簇第 {batches} 批（{len(batch)} 条，剩余 {len(queue)} 条）'})
+        on_event('phase_changed', {'phase': f'事件聚簇第 {batches} 批（{len(batch)} 条，剩余 {len(queue)} 条）', 'key': 'log.clusterBatch', 'vars': {'batch': batches, 'n': len(batch), 'left': len(queue)}})
         try:
             result = await run(build_prompt(batch), on_event, cancelled, tools=False)
             answers = parse_result(result.text, labels_of(batch))
@@ -469,7 +469,7 @@ async def execute_cluster(task_id):
             batch_ids = {q.event_id for q in batch}
             pool = [m for m in pool if m.event_id not in batch_ids or m.story_id]
             if in_row >= MAX_FAILED_BATCHES_IN_ROW:
-                on_event('phase_changed', {'phase': f'Pi 连续 {in_row} 批失败（{exc.code}），可能被限流；剩余 {len(queue)} 条下次再判'})
+                on_event('phase_changed', {'phase': f'Pi 连续 {in_row} 批失败（{exc.code}），可能被限流；剩余 {len(queue)} 条下次再判', 'key': 'log.clusterFailed', 'vars': {'rows': in_row, 'code': exc.code, 'left': len(queue)}})
                 break
             continue
         in_row = 0

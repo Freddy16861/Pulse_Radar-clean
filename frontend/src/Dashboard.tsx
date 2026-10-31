@@ -4,6 +4,9 @@ import { BarChart, EffectScatterChart, FunnelChart, HeatmapChart, LineChart, Pie
 import { GridComponent, LegendComponent, MarkAreaComponent, TitleComponent, TooltipComponent, VisualMapComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsOption } from 'echarts'
+import { t, useLang, useTranslationVersion } from './i18n'
+import { tr } from './i18n/translate'
+import { compact } from './labels'
 
 // Only the chart types and components this board uses are bundled.
 echarts.use([BarChart, EffectScatterChart, FunnelChart, HeatmapChart, LineChart, PieChart, ScatterChart,
@@ -36,13 +39,12 @@ const PLATFORM_COLORS: Record<string, string> = {
 const OTHER = '#c3ccd5'
 const colorOf = (p: string) => PLATFORM_COLORS[p] || OTHER
 const TREND: Record<string, string> = { rising: '#c8463a', new: '#2f9e8a', flat: '#98a4b1' }
-const TREND_NAME: Record<string, string> = { rising: '上升', new: '新出现', flat: '平稳' }
+const trendName = (k: string) => t(`dash.trend.${k}`)
 const trendOf = (t: string) => t === 'rising' || t === 'new' ? t : 'flat'
 const AX = '#98a4b1', GRID = '#eef1f4', T1 = '#1d2b38', T2 = '#475767'
 const MONO = 'ui-monospace, "Cascadia Code", Consolas, monospace'
 const MAX_SERIES = 8
 const ranges = [7, 14, 30]
-const compact = (n: number) => n >= 1e8 ? `${(n / 1e8).toFixed(1)}亿` : n >= 1e4 ? `${(n / 1e4).toFixed(1)}万` : Math.round(n).toLocaleString('zh-CN')
 const alpha = (hex: string, a: number) => hex + Math.round(a * 255).toString(16).padStart(2, '0')
 const vgrad = (c: string, a1: number, a2: number) => new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: alpha(c, a1) }, { offset: 1, color: alpha(c, a2) }])
 // Tooltip formatters return HTML; titles come from scraped pages and must never be rendered as markup.
@@ -155,8 +157,8 @@ function Radar({ hot, sectors, names, sel, onOpen }: { hot: Hot[]; sectors: stri
     return blips.current.find(p => Math.hypot(p.x - x, p.y - y) < 10 && (!sel || p.h.platforms.includes(sel))) || null
   }
   return <div className="scope" ref={wrap} onMouseMove={e => setTip(hit(e))} onMouseLeave={() => setTip(null)} onClick={e => { const b = hit(e); if (b) onOpen(b.h.id) }}>
-    <canvas ref={canvas} role="img" aria-label="热点雷达：按平台分扇区、按热度分圈层的事件分布"/>
-    {tip && <div className="scope-tip" style={{ left: tip.x, top: tip.y }}>{tip.h.title}<small>热度 {tip.h.heat.toFixed(1)} · {tip.h.sources} 个来源 · {TREND_NAME[trendOf(tip.h.trend)]}</small></div>}
+    <canvas ref={canvas} role="img" aria-label={t('dash.radarAria')}/>
+    {tip && <div className="scope-tip" style={{ left: tip.x, top: tip.y }}>{tr(tip.h.title)}<small>{t('dash.radarTip', { heat: tip.h.heat.toFixed(1), n: tip.h.sources, trend: trendName(trendOf(tip.h.trend)) })}</small></div>}
   </div>
 }
 
@@ -165,6 +167,8 @@ function Card({ span, title, note, extra, children }: { span: number; title: str
 }
 
 export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
+  const lang = useLang()
+  const ver = useTranslationVersion()
   const [days, setDays] = useState(7)
   const [data, setData] = useState<Insights | null>(null)
   const [error, setError] = useState('')
@@ -174,7 +178,7 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
   useEffect(() => {
     const controller = new AbortController()
     const load = () => fetch(`/api/insights?days=${days}`, { signal: controller.signal })
-      .then(r => r.ok ? r.json() : Promise.reject(new Error('趋势数据读取失败')))
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(t('dash.loadFailed'))))
       .then(d => { setData(d); setError('') })
       .catch(e => { if (e.name !== 'AbortError') setError(e.message) })
     void load()
@@ -182,10 +186,11 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
     return () => { controller.abort(); window.clearInterval(timer) }
   }, [days])
   const name = (p: string) => platforms[p] || p
+  const stageLabel = (s: Stage) => t(`dash.stage.${s.key}`)
   const touches = (ps: string[]) => !sel || ps.includes(sel)
   const toggle = (p: string) => setSel(s => s === p ? null : p)
 
-  // Volume: the largest platforms get their own series; the long tail folds into "其他" unless it is the one being filtered.
+  // Volume: the largest platforms get their own series; the long tail folds into "other" unless it is the one being filtered.
   const volume = useMemo(() => {
     if (!data) return null
     const shown = data.volume.filter((v, i) => i < MAX_SERIES || v.platform === sel)
@@ -201,55 +206,55 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
     yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: GRID } }, axisLabel },
     series: volume.map((v, i) => {
       const c = v.platform ? colorOf(v.platform) : OTHER, lit = !sel || sel === v.platform
-      return { name: v.platform ? name(v.platform) : '其他', type: 'line', stack: 'v', smooth: .35, symbol: 'none', data: v.counts,
+      return { name: v.platform ? name(v.platform) : t('dash.other'), type: 'line', stack: 'v', smooth: .35, symbol: 'none', data: v.counts,
         lineStyle: { width: 1.5, color: c, opacity: lit ? 1 : .15 }, itemStyle: { color: c }, areaStyle: { color: vgrad(c, lit ? .32 : .04, lit ? .04 : 0) }, emphasis: { focus: 'series' },
         ...(i === 0 && data.day_labels.length > 2 ? { markArea: { silent: true, itemStyle: { color: 'rgba(47,122,115,.06)' }, label: { color: '#2f7a73', fontSize: 10 },
-          data: [[{ name: '最近 24 小时', xAxis: data.day_labels[data.day_labels.length - 2] }, { xAxis: data.day_labels[data.day_labels.length - 1] }]] } } : {}) }
+          data: [[{ name: t('dash.last24'), xAxis: data.day_labels[data.day_labels.length - 2] }, { xAxis: data.day_labels[data.day_labels.length - 1] }]] } } : {}) }
     }),
-  }, [data, volume, sel])
+  }, [data, volume, sel, lang])
 
   const rising = useMemo(() => data ? [...data.rising.slice(0, 7)].reverse() : [], [data])
   const riseOption = useMemo<EChartsOption | null>(() => !rising.length ? null : {
     tooltip: { ...tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(47,122,115,.05)' } },
       formatter: (ps: unknown) => { const r = rising[(ps as ChartClick[])[0].dataIndex]
-        return `<b>${esc(r.name)}</b><br>今天 ${r.count} 条线索${r.baseline != null ? ` · 之前日均 ${r.baseline}` : ''}<br>${esc(r.platforms.map(name).join(' / '))}<br><span style="color:${AX}">点击查看相关线索</span>` } },
+        return `<b>${esc(r.name)}</b><br>${t('dash.riseToday', { n: r.count })}${r.baseline != null ? t('dash.riseBase', { n: r.baseline }) : ''}<br>${esc(r.platforms.map(name).join(' / '))}<br><span style="color:${AX}">${t('dash.clickRelated')}</span>` } },
     grid: { left: 8, right: 56, top: 4, bottom: 4, containLabel: true },
     xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: GRID } }, axisLabel },
     yAxis: { type: 'category', data: rising.map(r => r.name), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: T1, fontSize: 12, width: 80, overflow: 'truncate' } },
     series: [
       { type: 'bar', barWidth: 10, cursor: 'pointer', data: rising.map(r => { const c = r.is_new ? TREND.new : r.ratio && r.ratio >= 2 ? TREND.rising : '#c26b2c'
           return { value: r.count, itemStyle: { opacity: touches(r.platforms) ? 1 : .18, borderRadius: [0, 5, 5, 0], color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: alpha(c, .2) }, { offset: 1, color: c }]) } } }),
-        label: { show: true, position: 'right', fontFamily: MONO, fontSize: 11, formatter: (p: unknown) => { const r = rising[(p as ChartClick).dataIndex]; return r.is_new ? '{n|新}' : r.ratio ? `{x|${r.ratio}×}` : `{x|${r.count}}` },
+        label: { show: true, position: 'right', fontFamily: MONO, fontSize: 11, formatter: (p: unknown) => { const r = rising[(p as ChartClick).dataIndex]; return r.is_new ? `{n|${t('heat.new')}}` : r.ratio ? `{x|${r.ratio}×}` : `{x|${r.count}}` },
           rich: { n: { color: TREND.new, fontWeight: 600 }, x: { color: T2 } } } },
       { type: 'scatter', symbol: 'rect', symbolSize: [2, 16], z: 5, silent: true, tooltip: { show: false },
         data: rising.map(r => ({ value: r.baseline ?? '-', itemStyle: { color: T1, opacity: touches(r.platforms) ? .7 : .12 } })) },
     ],
-  }, [rising, sel])
+  }, [rising, sel, lang])
 
   const hotOption = useMemo<EChartsOption | null>(() => !data?.hot.length ? null : {
     tooltip: { ...tooltip, formatter: (p: unknown) => { const h = ((p as ChartClick).data as { h: Hot }).h
-      return `<b>${esc(h.title)}</b><br>热度 ${h.heat.toFixed(1)} · ${h.sources} 个独立来源${h.reports > 1 ? ` · 合并 ${h.reports} 条` : ''}<br>${esc(h.platforms.map(name).join(' / '))}` } },
+      return `<b>${esc(tr(h.title))}</b><br>${t('dash.hotTip', { heat: h.heat.toFixed(1), n: h.sources })}${h.reports > 1 ? t('dash.merged', { n: h.reports }) : ''}<br>${esc(h.platforms.map(name).join(' / '))}` } },
     legend: { top: 0, right: 0, icon: 'circle', itemWidth: 7, itemHeight: 7, itemGap: 8, textStyle: { color: T2, fontSize: 11 } },
     grid: { left: 30, right: 14, top: 26, bottom: 34 },
-    xAxis: { type: 'value', minInterval: 1, name: '独立来源数', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: AX, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } }, axisLabel,
+    xAxis: { type: 'value', minInterval: 1, name: t('dash.axisSources'), nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: AX, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } }, axisLabel,
       min: v => Math.max(0, v.min - 1), max: v => v.max + 1 },
     yAxis: { type: 'value', min: 0, splitLine: { lineStyle: { color: GRID } }, axisLabel },
-    series: ['rising', 'new', 'flat'].map(t => ({
-      name: TREND_NAME[t], type: t === 'flat' ? 'scatter' : 'effectScatter', cursor: 'pointer',
-      rippleEffect: { scale: 2.4, brushType: 'stroke', period: 3.2 }, itemStyle: { color: TREND[t] },
+    series: ['rising', 'new', 'flat'].map(k => ({
+      name: trendName(k), type: k === 'flat' ? 'scatter' : 'effectScatter', cursor: 'pointer',
+      rippleEffect: { scale: 2.4, brushType: 'stroke', period: 3.2 }, itemStyle: { color: TREND[k] },
       symbolSize: (v: number[]) => 7 + Math.min(v[2], 8) * 4,
-      data: data.hot.filter(h => trendOf(h.trend) === t).map(h => ({ value: [h.sources, +h.heat.toFixed(2), h.reports], h,
-        itemStyle: { color: alpha(TREND[t], .7), borderColor: TREND[t], borderWidth: 1, opacity: touches(h.platforms) ? 1 : .15 } })),
+      data: data.hot.filter(h => trendOf(h.trend) === k).map(h => ({ value: [h.sources, +h.heat.toFixed(2), h.reports], h,
+        itemStyle: { color: alpha(TREND[k], .7), borderColor: TREND[k], borderWidth: 1, opacity: touches(h.platforms) ? 1 : .15 } })),
     })) as EChartsOption['series'],
-  }, [data, sel])
+  }, [data, sel, lang, ver])
 
   const shareOption = useMemo<EChartsOption | null>(() => !data?.volume.length ? null : {
-    tooltip: { ...tooltip, formatter: (p: unknown) => { const q = p as { name: string; value: number; percent: number }; return `${esc(q.name)}：${q.value} 条 · ${q.percent}%` } },
+    tooltip: { ...tooltip, formatter: (p: unknown) => { const q = p as { name: string; value: number; percent: number }; return t('dash.shareTip', { name: esc(q.name), n: q.value, pct: q.percent }) } },
     legend: { bottom: 0, type: 'scroll', icon: 'circle', itemWidth: 7, itemHeight: 7, itemGap: 10, textStyle: { color: T2, fontSize: 11 } },
-    title: { text: String(data!.status.events_in_window), subtext: '条线索', left: 'center', top: '33%', textStyle: { color: T1, fontSize: 22, fontWeight: 700 }, subtextStyle: { color: AX, fontSize: 11 }, itemGap: 2 },
+    title: { text: String(data!.status.events_in_window), subtext: t('dash.leadsUnit'), left: 'center', top: '33%', textStyle: { color: T1, fontSize: 22, fontWeight: 700 }, subtextStyle: { color: AX, fontSize: 11 }, itemGap: 2 },
     series: [{ type: 'pie', roseType: 'radius', radius: ['32%', '70%'], center: ['50%', '44%'], cursor: 'pointer', itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 }, label: { show: false },
       data: data.volume.map(v => ({ name: name(v.platform), value: v.total, platform: v.platform, itemStyle: { color: colorOf(v.platform), opacity: !sel || sel === v.platform ? 1 : .18 } })) }],
-  }, [data, sel])
+  }, [data, sel, lang])
 
   // Keep the platforms where these names are talked about most, so the columns stay readable in a third of the row.
   const matrix = useMemo(() => {
@@ -259,7 +264,7 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
     return { platforms: cols.map(c => c.p), rows: m.rows.map(r => ({ ...r, counts: cols.map(c => r.counts[c.i]) })) }
   }, [data])
   const resOption = useMemo<EChartsOption | null>(() => !matrix?.rows.length ? null : {
-    tooltip: { ...tooltip, formatter: (p: unknown) => { const v = (p as { value: number[] }).value; return `${esc(matrix.rows[v[1]].name)} · ${esc(name(matrix.platforms[v[0]]))}：${v[2]} 条线索` } },
+    tooltip: { ...tooltip, formatter: (p: unknown) => { const v = (p as { value: number[] }).value; return t('dash.resTip', { name: esc(matrix.rows[v[1]].name), platform: esc(name(matrix.platforms[v[0]])), n: v[2] }) } },
     grid: { left: 8, right: 4, top: 4, bottom: 24, containLabel: true },
     xAxis: { type: 'category', data: matrix.platforms.map(name), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: T2, fontSize: 11, interval: 0, width: 56, overflow: 'truncate' } },
     yAxis: { type: 'category', inverse: true, data: matrix.rows.map(r => r.name), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: T1, fontSize: 12, width: 80, overflow: 'truncate' } },
@@ -267,19 +272,19 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
     series: [{ type: 'heatmap', cursor: 'pointer', label: { show: true, fontFamily: MONO, fontSize: 11, color: T1, formatter: (p: unknown) => String((p as { value: number[] }).value[2] || '') },
       itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 5 }, emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(47,122,115,.35)' } },
       data: matrix.rows.flatMap((r, y) => r.counts.map((v, x) => ({ value: [x, y, v], itemStyle: { opacity: !sel || sel === matrix.platforms[x] ? 1 : .2 } }))) }],
-  }, [matrix, sel])
+  }, [matrix, sel, lang])
 
   const funnelOption = useMemo<EChartsOption | null>(() => !data ? null : {
-    tooltip: { ...tooltip, formatter: (p: unknown) => { const q = p as { name: string; data: { count: number } }; return `${esc(q.name)}：${q.data.count} 条<br><span style="color:${AX}">点击查看是哪些</span>` } },
+    tooltip: { ...tooltip, formatter: (p: unknown) => { const q = p as { name: string; data: { count: number } }; return `${t('dash.funnelTip', { name: esc(q.name), n: q.data.count })}<br><span style="color:${AX}">${t('dash.clickWhich')}</span>` } },
     series: [{ type: 'funnel', left: 8, right: 8, top: 6, bottom: 6, minSize: '30%', gap: 4, sort: 'none', cursor: 'pointer',
-      label: { position: 'inside', color: '#fff', fontWeight: 600, fontSize: 12, formatter: (p: unknown) => { const q = p as { name: string; data: { count: number } }; return `${q.name.split('、')[0]}  ${q.data.count}` } },
+      label: { position: 'inside', color: '#fff', fontWeight: 600, fontSize: 12, formatter: (p: unknown) => { const q = p as { name: string; data: { count: number; key: string } }; return `${t(`dash.stageShort.${q.data.key}`)}  ${q.data.count}` } },
       itemStyle: { borderWidth: 0 },
       // Funnel width follows the stage order, not the counts, so a stage with more items than the one before still reads as the next step.
-      data: data.pipeline.map((s, i) => ({ name: s.label, value: data.pipeline.length - i, count: s.count, itemStyle: { color: vgrad(['#3d7cc9', '#2f9e8a', '#e0a526', '#7b61c9'][i % 4], 1, .78) } })) }],
-  }, [data])
+      data: data.pipeline.map((s, i) => ({ name: stageLabel(s), key: s.key, value: data.pipeline.length - i, count: s.count, itemStyle: { color: vgrad(['#3d7cc9', '#2f9e8a', '#e0a526', '#7b61c9'][i % 4], 1, .78) } })) }],
+  }, [data, lang])
 
   if (error && !data) return <div className="alert" role="alert">{error}</div>
-  if (!data) return <div className="empty">正在读取趋势数据…</div>
+  if (!data) return <div className="empty">{t('dash.loading')}</div>
 
   const short = data.history_days < 2
   const st = data.status
@@ -292,90 +297,90 @@ export function Dashboard({ stamp, platforms, onOpen, onEntity }: Props) {
   const shownDays = data.day_labels.slice(-7)
   const picked = stage ? stageOf(stage) : null
   const ticker = (copy: string) => data.latest.map(e => { const p = e.platforms[0] || ''
-    return <button key={e.id + copy} tabIndex={copy ? -1 : 0} onClick={() => onOpen(e.id)}><em style={{ '--c': colorOf(p) } as CSSProperties}>{name(p)}</em>{e.title}</button> })
+    return <button key={e.id + copy} tabIndex={copy ? -1 : 0} onClick={() => onOpen(e.id)}><em style={{ '--c': colorOf(p) } as CSSProperties}>{name(p)}</em>{tr(e.title)}</button> })
 
   return <div className="dash">
-    <div className="page-title"><div><div className="eyebrow">TRENDS</div><h1>趋势洞察</h1>
-      <p className="muted">什么在升温、谁涨得最快、哪件事在多个平台同时出现。"今天"指最近 24 小时，已积累 {data.history_days} 天数据。</p></div>
+    <div className="page-title"><div><div className="eyebrow">TRENDS</div><h1>{t('nav.dashboard')}</h1>
+      <p className="muted">{t('dash.desc', { n: data.history_days })}</p></div>
       <div className="dash-tools">
-        <span className="dash-live"><i aria-hidden="true"/>上次扫描 {stamp(st.last_scan_at)}</span>
-        <div className="dash-seg" role="group" aria-label="统计范围">{ranges.map(r => <button key={r} aria-pressed={days === r} onClick={() => setDays(r)}>近 {r} 天</button>)}</div>
+        <span className="dash-live"><i aria-hidden="true"/>{t('dash.lastScan', { time: stamp(st.last_scan_at) })}</span>
+        <div className="dash-seg" role="group" aria-label={t('dash.rangeAria')}>{ranges.map(r => <button key={r} aria-pressed={days === r} onClick={() => setDays(r)}>{t('dash.lastDays', { n: r })}</button>)}</div>
       </div></div>
     {error && <div className="alert" role="alert">{error}</div>}
-    {!data.entities_ready && <div className="notice">公司、模型、产品名称会在下一次 AI 加工后提取出来；之前加工过的线索也会自动补提取一次。</div>}
+    {!data.entities_ready && <div className="notice">{t('dash.entitiesPending')}</div>}
 
-    {data.volume.length > 0 && <div className="dash-filters" role="group" aria-label="按平台筛选"><span>平台筛选</span>
+    {data.volume.length > 0 && <div className="dash-filters" role="group" aria-label={t('dash.filterAria')}><span>{t('dash.filter')}</span>
       {data.volume.map(v => <button key={v.platform} className="pchip" style={{ '--c': colorOf(v.platform) } as CSSProperties} aria-pressed={sel === v.platform} onClick={() => toggle(v.platform)}><i/>{name(v.platform)}</button>)}
-      {sel && <button className="pchip" onClick={() => setSel(null)}>清除筛选</button>}</div>}
+      {sel && <button className="pchip" onClick={() => setSel(null)}>{t('dash.clearFilter')}</button>}</div>}
 
-    <section className="dash-kpis" aria-label="核心指标">
-      <Kpi label="科技/AI 线索" value={st.events_in_window.toLocaleString('zh-CN')} sub={pct != null ? `${pct >= 0 ? '+' : ''}${pct}% 较上期` : `已过滤 ${st.filtered_out} 条非科技/AI`} tone={pct == null ? '' : pct >= 0 ? 'up' : 'dn'} color="#2f7a73" spark={data.daily_events}/>
-      <Kpi label="升温中的名称" value={data.rising.length} unit="个" sub={`${data.rising.filter(r => r.is_new).length} 个新出现`} tone="up" color="#c8463a" spark={risingDaily}/>
-      <Kpi label="多源报道事件" value={data.hot.length} unit="件" sub={`${data.hot.filter(h => h.trend === 'rising').length} 件正在上升`} color="#c26b2c"/>
-      <Kpi label="跨平台共振" value={data.resonance.topics.length + data.resonance.entities.length} unit="个" sub="话题 + 名称" color="#3d7cc9"/>
-      <Kpi label="来源正常" value={st.sources_healthy} unit={`/${st.sources_enabled}`} sub={st.sources_healthy < st.sources_enabled ? `${st.sources_enabled - st.sources_healthy} 个来源异常` : '全部正常'} tone={st.sources_healthy < st.sources_enabled ? 'warn' : 'up'} color="#b7791f"/>
-      <Kpi label="已出选题待制作" value={stageOf('idea_not_produced')?.count ?? 0} unit="条" sub={`近 7 天制作 ${stageOf('produced_week')?.count ?? 0} 条`} color="#7b61c9"/>
+    <section className="dash-kpis" aria-label={t('dash.kpiAria')}>
+      <Kpi label={t('dash.kpi.leads')} value={st.events_in_window.toLocaleString(lang)} sub={pct != null ? t('dash.kpi.vsPrev', { pct: `${pct >= 0 ? '+' : ''}${pct}` }) : t('dash.kpi.filtered', { n: st.filtered_out })} tone={pct == null ? '' : pct >= 0 ? 'up' : 'dn'} color="#2f7a73" spark={data.daily_events}/>
+      <Kpi label={t('dash.kpi.rising')} value={data.rising.length} unit={t('unit.names')} sub={t('dash.kpi.newN', { n: data.rising.filter(r => r.is_new).length })} tone="up" color="#c8463a" spark={risingDaily}/>
+      <Kpi label={t('dash.kpi.multi')} value={data.hot.length} unit={t('unit.events')} sub={t('dash.kpi.risingN', { n: data.hot.filter(h => h.trend === 'rising').length })} color="#c26b2c"/>
+      <Kpi label={t('dash.kpi.cross')} value={data.resonance.topics.length + data.resonance.entities.length} unit={t('unit.names')} sub={t('dash.kpi.topicsNames')} color="#3d7cc9"/>
+      <Kpi label={t('dash.kpi.sources')} value={st.sources_healthy} unit={`/${st.sources_enabled}`} sub={st.sources_healthy < st.sources_enabled ? t('dash.kpi.sourcesBad', { n: st.sources_enabled - st.sources_healthy }) : t('dash.kpi.allOk')} tone={st.sources_healthy < st.sources_enabled ? 'warn' : 'up'} color="#b7791f"/>
+      <Kpi label={t('dash.kpi.ideas')} value={stageOf('idea_not_produced')?.count ?? 0} unit={t('unit.items')} sub={t('dash.kpi.producedWeek', { n: stageOf('produced_week')?.count ?? 0 })} color="#7b61c9"/>
     </section>
 
     <div className="dash-grid">
-      <Card span={3} title="线索量走势" note="按平台堆叠">
-        {volOption ? <EChart option={volOption} label="按平台堆叠的每日线索量"/> : <p className="empty-note">扫描到线索后这里会显示每天的数量。</p>}
+      <Card span={3} title={t('dash.volume')} note={t('dash.volume.note')}>
+        {volOption ? <EChart option={volOption} label={t('dash.volume.aria')}/> : <p className="empty-note">{t('dash.volume.empty')}</p>}
       </Card>
-      <Card span={3} title="升温最快的名称" note={short ? '今天被多条线索提到' : '柱 = 今天 · 竖线 = 之前日均'}>
-        {riseOption ? <EChart option={riseOption} label="升温最快的公司、模型、产品" onClick={p => p.seriesIndex === 0 && onEntity(rising[p.dataIndex].name)}/> : <p className="empty-note">还没有被两条以上线索同时提到的名称。</p>}
+      <Card span={3} title={t('dash.rise')} note={short ? t('dash.rise.noteShort') : t('dash.rise.note')}>
+        {riseOption ? <EChart option={riseOption} label={t('dash.rise.aria')} onClick={p => p.seriesIndex === 0 && onEntity(rising[p.dataIndex].name)}/> : <p className="empty-note">{t('dash.rise.empty')}</p>}
       </Card>
-      <Card span={3} title="事件热度" note="气泡 = 合并报道数">
-        {hotOption ? <EChart option={hotOption} label="多源报道事件的热度与来源数" onClick={p => onOpen((p.data as { h: Hot }).h.id)}/> : <p className="empty-note">最近 48 小时还没有被两个以上独立来源同时报道的事件。</p>}
+      <Card span={3} title={t('dash.heat')} note={t('dash.heat.note')}>
+        {hotOption ? <EChart option={hotOption} label={t('dash.heat.aria')} onClick={p => onOpen((p.data as { h: Hot }).h.id)}/> : <p className="empty-note">{t('dash.hot.empty')}</p>}
       </Card>
-      <Card span={3} title="平台占比" note="点扇区可筛选">
-        {shareOption ? <EChart option={shareOption} label="各平台线索占比" onClick={p => { const pl = (p.data as { platform: string }).platform; if (pl) toggle(pl) }}/> : <p className="empty-note">暂无线索。</p>}
+      <Card span={3} title={t('dash.share')} note={t('dash.share.note')}>
+        {shareOption ? <EChart option={shareOption} label={t('dash.share.aria')} onClick={p => { const pl = (p.data as { platform: string }).platform; if (pl) toggle(pl) }}/> : <p className="empty-note">{t('dash.share.empty')}</p>}
       </Card>
 
-      <Card span={4} title="跨平台共振" note="名称 × 平台的线索数">
-        {resOption ? <EChart option={resOption} label="名称在各平台被提到的线索数" onClick={p => onEntity(matrix!.rows[(p as unknown as { value: number[] }).value[1]].name)}/> : <p className="empty-note">暂时没有跨平台出现的名称。</p>}
-        {data.resonance.topics.length > 0 && <div className="dash-topics">简报话题：{data.resonance.topics.slice(0, 3).map(t => <button key={t.title} disabled={!t.lead_event_id} onClick={() => t.lead_event_id && onOpen(t.lead_event_id)} title={t.platforms.map(name).join(' · ')}>{t.title} · {t.platforms.length} 个平台</button>)}</div>}
+      <Card span={4} title={t('dash.kpi.cross')} note={t('dash.res.note')}>
+        {resOption ? <EChart option={resOption} label={t('dash.res.aria')} onClick={p => onEntity(matrix!.rows[(p as unknown as { value: number[] }).value[1]].name)}/> : <p className="empty-note">{t('dash.res.empty')}</p>}
+        {data.resonance.topics.length > 0 && <div className="dash-topics">{t('dash.topics')}{data.resonance.topics.slice(0, 3).map(tp => <button key={tp.title} disabled={!tp.lead_event_id} onClick={() => tp.lead_event_id && onOpen(tp.lead_event_id)} title={tp.platforms.map(name).join(' · ')}>{tr(tp.title)} · {t('dash.platformsN', { n: tp.platforms.length })}</button>)}</div>}
       </Card>
-      <Card span={4} title="长线话题" note={`连续多天在榜 · 最近 ${shownDays.length} 天`}>
-        {!data.long_running.length ? <p className="empty-note">{short ? `数据积累中：目前只有 ${data.history_days} 天数据，至少需要 2 天才能判断。` : '最近没有连续多天在榜的线索。'}</p> :
+      <Card span={4} title={t('dash.long')} note={t('dash.long.note', { n: shownDays.length })}>
+        {!data.long_running.length ? <p className="empty-note">{short ? t('dash.long.short', { n: data.history_days }) : t('dash.long.empty')}</p> :
           <div className="presence" style={{ '--n': shownDays.length } as CSSProperties}>
             <span/>{shownDays.map(d => <span key={d} className="day">{d.slice(3)}</span>)}
             {data.long_running.slice(0, 6).map(l => { const dim = { opacity: touches(l.platforms) ? 1 : .3 }
               return <Fragment key={l.id}>
-                <button className="link-button name" style={dim} onClick={() => onOpen(l.id)} title={l.title}>{l.title}</button>
+                <button className="link-button name" style={dim} onClick={() => onOpen(l.id)} title={tr(l.title)}>{tr(l.title)}</button>
                 {l.presence.slice(-shownDays.length).map((v, i) => <span key={i} style={dim} className={v ? 'cell on' : 'cell'}/>)}
-                <span className="tag" style={dim}>在榜 {l.days} 天 · {l.platforms.map(name).join(' / ')}</span>
+                <span className="tag" style={dim}>{t('dash.long.days', { n: l.days })} · {l.platforms.map(name).join(' / ')}</span>
               </Fragment> })}
           </div>}
       </Card>
-      <Card span={4} title="我的选题进度" note="点一层查看是哪些">
-        {funnelOption && <EChart option={funnelOption} label="选题从收藏到制作的各阶段数量" onClick={p => { const k = data.pipeline[p.dataIndex].key; setStage(s => s === k ? null : k) }}/>}
-        {picked && <div className="stage-list"><b>{picked.label} · {picked.count} 条</b>{picked.events.length ? <ul>{picked.events.map(e => <li key={e.id}><button className="link-button" onClick={() => onOpen(e.id)}>{e.title}</button></li>)}</ul> : <p className="muted">暂无</p>}</div>}
+      <Card span={4} title={t('dash.funnel')} note={t('dash.funnel.note')}>
+        {funnelOption && <EChart option={funnelOption} label={t('dash.funnel.aria')} onClick={p => { const k = data.pipeline[p.dataIndex].key; setStage(s => s === k ? null : k) }}/>}
+        {picked && <div className="stage-list"><b>{t('dash.stagePicked', { label: stageLabel(picked), n: picked.count })}</b>{picked.events.length ? <ul>{picked.events.map(e => <li key={e.id}><button className="link-button" onClick={() => onOpen(e.id)}>{tr(e.title)}</button></li>)}</ul> : <p className="muted">{t('dash.none')}</p>}</div>}
       </Card>
 
-      <Card span={5} title="热点雷达" note="越靠近圆心热度排名越高 · 扇区 = 平台">
+      <Card span={5} title={t('dash.radar')} note={t('dash.radar.note')}>
         {sectors.length ? <><Radar hot={data.hot} sectors={sectors} names={platforms} sel={sel} onOpen={onOpen}/>
-          <div className="scope-legend"><span><i style={{ background: TREND.rising }}/>上升</span><span><i style={{ background: TREND.new }}/>新出现</span><span><i style={{ background: TREND.flat }}/>平稳</span></div></> :
-          <p className="empty-note">有多源报道的事件后，雷达上会出现光点。</p>}
+          <div className="scope-legend"><span><i style={{ background: TREND.rising }}/>{trendName('rising')}</span><span><i style={{ background: TREND.new }}/>{trendName('new')}</span><span><i style={{ background: TREND.flat }}/>{trendName('flat')}</span></div></> :
+          <p className="empty-note">{t('dash.radar.empty')}</p>}
       </Card>
-      <Card span={7} title={tab === 'hot' ? '多源报道热榜' : '增速最快'} extra={<div className="dash-tabs" role="group" aria-label="榜单"><button aria-pressed={tab === 'hot'} onClick={() => setTab('hot')}>热榜</button><button aria-pressed={tab === 'momentum'} onClick={() => setTab('momentum')}>增速</button></div>}>
-        {tab === 'hot' ? (!data.hot.length ? <p className="empty-note">最近 48 小时还没有被两个以上独立来源同时报道的事件。</p> :
+      <Card span={7} title={tab === 'hot' ? t('dash.tab.hotTitle') : t('dash.tab.momentumTitle')} extra={<div className="dash-tabs" role="group" aria-label={t('dash.tab.aria')}><button aria-pressed={tab === 'hot'} onClick={() => setTab('hot')}>{t('dash.tab.hot')}</button><button aria-pressed={tab === 'momentum'} onClick={() => setTab('momentum')}>{t('dash.tab.momentum')}</button></div>}>
+        {tab === 'hot' ? (!data.hot.length ? <p className="empty-note">{t('dash.hot.empty')}</p> :
           <ol className="hot-list">{data.hot.slice(0, 8).map((h, i) => <li key={h.id} style={{ opacity: touches(h.platforms) ? 1 : .3 }}>
             <span className="rk">{i + 1}</span>
-            <span className="t"><button className="link-button" onClick={() => onOpen(h.id)}>{h.title}</button><small>{h.sources} 个独立来源 · {h.platforms.map(name).join(' / ')}{h.reports > 1 ? ` · 合并 ${h.reports} 条报道` : ''}</small></span>
+            <span className="t"><button className="link-button" onClick={() => onOpen(h.id)}>{tr(h.title)}</button><small>{t('daily.sources', { n: h.sources })} · {h.platforms.map(name).join(' / ')}{h.reports > 1 ? t('dash.mergedReports', { n: h.reports }) : ''}</small></span>
             <span className="bar"><i style={{ width: `${h.heat / maxHeat * 100}%` }}/></span>
-            <span className={`hot-badge ${h.trend === 'rising' ? 'up' : h.trend === 'new' ? 'new' : ''}`} title={`热度 ${h.heat}，6 小时前 ${h.heat_prev}`}>{h.trend === 'new' ? '新' : h.trend === 'rising' ? `上升${h.trend_pct != null ? ` +${h.trend_pct}%` : ''}` : `热度 ${h.heat.toFixed(1)}`}</span>
+            <span className={`hot-badge ${h.trend === 'rising' ? 'up' : h.trend === 'new' ? 'new' : ''}`} title={t('dash.hotBadgeTip', { heat: h.heat, prev: h.heat_prev })}>{h.trend === 'new' ? t('heat.new') : h.trend === 'rising' ? `${t('heat.rising')}${h.trend_pct != null ? ` +${h.trend_pct}%` : ''}` : t('heat.value', { v: h.heat.toFixed(1) })}</span>
           </li>)}</ol>) :
-          (!data.momentum.length ? <p className="empty-note">同一条线索要被扫描到两次以上才能算增速，下次扫描后会出现。</p> :
+          (!data.momentum.length ? <p className="empty-note">{t('dash.mom.empty')}</p> :
           <ol className="hot-list">{data.momentum.map((m, i) => <li key={m.id + m.platform} style={{ opacity: touches([m.platform]) ? 1 : .3 }}>
             <span className="rk">{i + 1}</span>
-            <span className="t"><button className="link-button" onClick={() => onOpen(m.id)}>{m.title}</button><small>{name(m.platform)} · 当前 {compact(m.value)} {m.unit} · {m.hours} 小时内 +{compact(m.delta)}</small></span>
+            <span className="t"><button className="link-button" onClick={() => onOpen(m.id)}>{tr(m.title)}</button><small>{t('dash.mom.line', { platform: name(m.platform), value: compact(m.value), unit: t(`unit.${m.unit}`), hours: m.hours, delta: compact(m.delta) })}</small></span>
             <span className="bar"><i style={{ width: `${Math.min(100, m.vs_typical / Math.max(...data.momentum.map(x => x.vs_typical)) * 100)}%` }}/></span>
-            <span className="hot-badge up" title={`约每小时 +${compact(m.rate)} ${m.unit}`}>{m.vs_typical >= 1.5 ? `平时的 ${m.vs_typical} 倍` : `+${compact(m.rate)}/小时`}</span>
+            <span className="hot-badge up" title={t('dash.mom.rateTip', { rate: compact(m.rate), unit: t(`unit.${m.unit}`) })}>{m.vs_typical >= 1.5 ? t('dash.mom.times', { n: m.vs_typical }) : t('dash.mom.perHour', { rate: compact(m.rate) })}</span>
           </li>)}</ol>)}
       </Card>
     </div>
 
-    {data.latest.length > 0 && <div className="ticker" aria-label="最新线索"><b>最新</b><div className="ticker-track"><div className="ticker-run">{ticker('')}{data.latest.length >= 4 && ticker('-2')}</div></div></div>}
-    <div className="dash-foot"><span>来源正常 {st.sources_healthy}/{st.sources_enabled}</span><span className={st.failed_tasks_24h ? 'warn' : ''}>近 24 小时失败任务 {st.failed_tasks_24h}</span><span>今日简报 {stamp(st.last_brief_at)}</span><span>已 AI 加工 {st.digested}/{st.collected_in_window}</span><span title={`只统计 AI 加工过、不属于大众热点、相关度 ≥ ${st.min_relevance} 的科技/AI 线索`}>已过滤非科技/AI 内容 {st.filtered_out} 条</span></div>
+    {data.latest.length > 0 && <div className="ticker" aria-label={t('dash.latestAria')}><b>{t('dash.latest')}</b><div className="ticker-track"><div className="ticker-run">{ticker('')}{data.latest.length >= 4 && ticker('-2')}</div></div></div>}
+    <div className="dash-foot"><span>{t('dash.foot.sources', { ok: st.sources_healthy, total: st.sources_enabled })}</span><span className={st.failed_tasks_24h ? 'warn' : ''}>{t('dash.foot.failed', { n: st.failed_tasks_24h })}</span><span>{t('dash.foot.brief', { time: stamp(st.last_brief_at) })}</span><span>{t('dash.foot.digested', { done: st.digested, total: st.collected_in_window })}</span><span title={t('dash.foot.filteredTip', { n: st.min_relevance })}>{t('dash.foot.filtered', { n: st.filtered_out })}</span></div>
   </div>
 }

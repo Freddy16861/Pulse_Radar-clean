@@ -67,6 +67,12 @@ python scripts/audit.py --pi
 
 `audit.py --pi` 会调用一次当前默认模型；禁用工具、MCP 和其他扩展，只加载已有的模型提供商。`smoke.py` 要求后端已启动，会执行真实扫描；扫描间隔内返回已有任务，不重新请求来源。
 
+## 界面语言
+
+界面右上角有语言下拉框：English（默认）、简体中文、日本語、한국어、Español、Français、Deutsch。切换即时生效、不丢页面状态，选择记在浏览器里（`localStorage` 的 `pulseradar.lang`）。后端写出的内容（AI 摘要、简报、日报、研究报告、选题稿）原文是中文：切到其他语言时，页面先显示原文，同时请求 `POST /api/translate`，后端用现有 agy/Pi 通道分批翻译并缓存到 `translations` 表（同一段文字同一语言只翻一次），完成后页面自动刷新为译文；AI 分类、信源等级、状态、错误码、任务日志由前端按键翻译，不耗 AI。来源网站自己的标题、作者名保持原样。
+
+文案在 `frontend/src/i18n/locales/<语言>.js`（扁平键值，`{变量}` 占位），英语 `en.js` 是基准。加新语言：复制 `en.js` 翻译，在 `frontend/src/i18n/index.ts` 的 `LANGUAGES` 登记；改完运行 `node <skill>/scripts/check-locales.mjs frontend/src/i18n/locales` 确认键一致。默认语言在 `index.ts` 的 `DEFAULT_LANGUAGE`。
+
 ## 本机 RSS 输出只给本机阅读器
 
 服务仍然只监听 `127.0.0.1:8765`，订阅地址和其他接口一样检查 Host 与 Origin（Host 只能是 127.0.0.1 或 localhost），不加 CORS。所以只有运行在这台电脑上的 RSS 阅读器（如本机的 NetNewsWire、Fluent Reader、Thunderbird）能订阅；手机、其他电脑和在线阅读服务（Feedly、Inoreader 等由服务器替你拉取的）都访问不到。没有配置 Tailscale 或任何对外转发，需要在其他设备上看请另行评估，不要直接改监听地址。条目链接指向原文；PulseRadar 没有单条线索的网页，日报和简报条目链接到本机首页。

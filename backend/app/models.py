@@ -253,3 +253,11 @@ class FeedState(Base):
 
 def asdict(row):
     return {c.name: getattr(row, c.name) for c in row.__table__.columns}
+
+class Translation(Base):
+    """A translation of one backend-written text (AI summaries, briefs, reports) into a UI language, cached by hash (translate.py)."""
+    __tablename__ = 'translations'
+    key: Mapped[str] = mapped_column(primary_key=True)
+    lang: Mapped[str] = mapped_column(index=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(default=now)

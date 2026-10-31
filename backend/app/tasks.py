@@ -154,7 +154,7 @@ async def execute_scan(task_id):
                 pending = [item for item in batch.items if item.external_id not in summarized]
                 if pending:
                     with Session.begin() as s:
-                        emit(s, task_id, 'phase_changed', {'phase': f'补读 {source.name} 简介', 'source_id': source_id})
+                        emit(s, task_id, 'phase_changed', {'phase': f'补读 {source.name} 简介', 'source_id': source_id, 'key': 'log.readSummary', 'vars': {'name': source.name}})
                     await enrich(source.platform, pending, reader=CONFIG['scanning'].get('reader', 'jina'))
             if not batch.error_code and source.platform in DATED_PLATFORMS:
                 # 旧文不刷屏: look up the publication time once per entry; known dates come from the DB.
@@ -164,7 +164,7 @@ async def execute_scan(task_id):
                     item.published_at = item.published_at or dated.get(item.external_id)
                 if any(not item.published_at for item in batch.items):
                     with Session.begin() as s:
-                        emit(s, task_id, 'phase_changed', {'phase': f'读取 {source.name} 发布时间', 'source_id': source_id})
+                        emit(s, task_id, 'phase_changed', {'phase': f'读取 {source.name} 发布时间', 'source_id': source_id, 'key': 'log.readDates', 'vars': {'name': source.name}})
                     await date_items(source.platform, batch.items)
             with Session.begin() as s:
                 run = s.get(FetchRun, run_id)

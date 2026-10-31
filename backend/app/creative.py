@@ -55,7 +55,7 @@ async def execute_idea(task_id):
     def cancelled():
         with Session() as s: return s.get(Task,task_id).status=='cancelling'
     try:
-        event('phase_changed',{'phase':'基于研究与频道画像生成三个差异化角度'})
+        event('phase_changed',{'phase':'基于研究与频道画像生成三个差异化角度','key':'log.ideaWriting'})
         prompt=('你是个人科技视频策划。只能根据下面已有研究生成中文创意，不调用工具、不添加未经研究支持的事实。'
                 '按 output_schema 输出单个 JSON 对象。至少三个真正不同的角度，每个包含标题、开场台词、画面、分段大纲、素材与风险。'
                 'claim_refs 是 research.claims 的从0开始索引，只引用非 false 的断言，reported 必须保留“官方称”等归属，unverified 不得写成确定事实。'

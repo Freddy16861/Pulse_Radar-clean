@@ -1,5 +1,6 @@
 """AI digest, daily brief, rule-based daily report, categories and the trend dashboard."""
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from .db import Session
 from .models import Event, Feedback, Brief
@@ -94,3 +95,26 @@ def trend_insights(days: int = Query(7, ge=2, le=30)):
     from .insights import build
     with Session() as s:
         return build(s, days)
+
+
+class TranslateInput(BaseModel):
+    lang: str = Field(max_length=10)
+    texts: list[str] = Field(max_length=200)
+
+@router.post('/api/translate')
+async def translate_texts(data: TranslateInput):
+    """Translations of backend-written texts into a UI language. Missing ones are queued; `pending` tells the page to ask again."""
+    from . import translate
+    if data.lang not in translate.LANGUAGES:
+        raise HTTPException(400, 'unsupported_language')
+    texts = list(dict.fromkeys(t for t in data.texts if t.strip() and len(t) <= 20000))
+    found = translate.lookup(data.lang, texts)
+    missing = [t for t, v in found.items() if v is None]
+    if missing:
+        from .pi_bridge import PiError, runtime_command
+        try:
+            runtime_command()
+        except PiError as exc:
+            raise HTTPException(503, exc.code)
+        translate.enqueue(data.lang, missing)
+    return {'translations': {t: v for t, v in found.items() if v is not None}, 'pending': translate.outstanding(data.lang, missing)}

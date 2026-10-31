@@ -21,3 +21,4 @@ __pycache__/
 
 # Local background service state and logs
 .local-server/
+/video_intro

@@ -10,6 +10,7 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import re
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -19,7 +20,17 @@ from urllib.parse import parse_qs, quote, urlsplit
 from .settings import DATA
 
 PROFILE = DATA / 'browser-profile'
-CHROME = Path(os.environ.get('PULSERADAR_CHROME', r'C:\Program Files\Google\Chrome\Application\chrome.exe'))
+def find_chrome():
+    """PULSERADAR_CHROME, else Chrome from PATH or its usual per-machine / per-user install folders."""
+    parts = Path('Google/Chrome/Application/chrome.exe')
+    roots = [os.environ.get(name) for name in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA')]
+    for candidate in (os.environ.get('PULSERADAR_CHROME'), shutil.which('chrome'), *(root and Path(root) / parts for root in roots)):
+        if candidate and Path(candidate).is_file():
+            return Path(candidate)
+    return Path(os.environ.get('PULSERADAR_CHROME') or parts)
+
+
+CHROME = find_chrome()
 _browser_lock = asyncio.Lock()  # One Chrome per profile directory at a time.
 
 

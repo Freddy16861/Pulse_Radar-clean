@@ -1,10 +1,14 @@
 ﻿# Opens the dedicated PulseRadar Chrome profile in a normal (non-automated) window for signing in.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$chrome = @($env:PULSERADAR_CHROME,
+    (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+    (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')) |
+    Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 $profileDir = Join-Path $projectRoot 'data\browser-profile'
-if (-not (Test-Path $chrome)) {
-    Write-Host "[PulseRadar] 未找到 Google Chrome：$chrome"
+if (-not $chrome) {
+    Write-Host "[PulseRadar] 未找到 Google Chrome，请安装，或设置环境变量 PULSERADAR_CHROME 指向 chrome.exe"
     exit 1
 }
 # A scan may be reading with this profile right now; Chrome allows one instance per profile.

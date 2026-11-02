@@ -75,7 +75,7 @@ python scripts/audit.py --pi
 
 ## 本机 RSS 输出只给本机阅读器
 
-服务仍然只监听 `127.0.0.1:8765`，订阅地址和其他接口一样检查 Host 与 Origin（Host 只能是 127.0.0.1 或 localhost），不加 CORS。所以只有运行在这台电脑上的 RSS 阅读器（如本机的 NetNewsWire、Fluent Reader、Thunderbird）能订阅；手机、其他电脑和在线阅读服务（Feedly、Inoreader 等由服务器替你拉取的）都访问不到。没有配置 Tailscale 或任何对外转发，需要在其他设备上看请另行评估，不要直接改监听地址。条目链接指向原文；PulseRadar 没有单条线索的网页，日报和简报条目链接到本机首页。
+服务仍然只监听 `127.0.0.1:8765`，订阅地址和其他接口一样检查 Host 与 Origin（Host 只能是 127.0.0.1 或 localhost），不加 CORS。所以只有运行在这台电脑上的 RSS 阅读器（如本机的 NetNewsWire、Fluent Reader、Thunderbird）能订阅；手机、其他电脑和在线阅读服务（Feedly、Inoreader 等由服务器替你拉取的）都访问不到。公网只读浏览现通过独立的 8766 网关与 Cloudflare Tunnel 提供，配置与启停见 [公网访问说明](docs/PUBLIC_ACCESS.md)；本机 RSS 接口仍不对外开放，不要直接改管理服务的监听地址。条目链接指向原文；PulseRadar 没有单条线索的网页，日报和简报条目链接到本机首页。
 
 ## 配置和数据
 

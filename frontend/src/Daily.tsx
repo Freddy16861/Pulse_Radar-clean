@@ -1,3 +1,4 @@
+import { READ_ONLY } from './access'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Newspaper, RefreshCw } from 'lucide-react'
 import { t, tOr, useLang } from './i18n'
@@ -37,7 +38,7 @@ export function Daily({ stamp, platforms, onOpen }: Props) {
   return <>
     <div className="page-title"><div><div className="eyebrow">DAILY REPORT · RULES</div><h1>{t('brief.daily')}</h1>
       <p className="muted">{data ? t('daily.meta', { date: data.edition_date, from: local(data.window_start), to: local(data.window_end), reports: data.stats.reports, stories: data.stats.stories }) : t('daily.metaEmpty')}</p></div>
-      <div className="daily-actions">{list.length > 1 && <select aria-label={t('daily.editionAria')} value={edition} onChange={e => setEdition(e.target.value)}><option value="latest">{t('daily.latest')}</option>{list.map(d => <option key={d.edition_date} value={d.edition_date}>{t('daily.editionOption', { date: d.edition_date, n: d.items })}</option>)}</select>}<button disabled={busy} onClick={check}><RefreshCw size={15}/>{t('daily.check')}</button></div></div>
+      <div className="daily-actions">{list.length > 1 && <select aria-label={t('daily.editionAria')} value={edition} onChange={e => setEdition(e.target.value)}><option value="latest">{t('daily.latest')}</option>{list.map(d => <option key={d.edition_date} value={d.edition_date}>{t('daily.editionOption', { date: d.edition_date, n: d.items })}</option>)}</select>}<button hidden={READ_ONLY} disabled={busy} onClick={check}><RefreshCw size={15}/>{t('daily.check')}</button></div></div>
     {!data ? <div className="empty"><Newspaper size={36}/><h3>{missing ? t('daily.none') : t('daily.loading')}</h3><p>{t('daily.emptyText')}</p></div> : <>
       {!data.items.length && <div className="empty"><Newspaper size={32}/><h3>{t('daily.noItemsTitle')}</h3><p>{t('daily.noItemsText')}</p></div>}
       <ol className="daily-items">{data.items.map((item, i) => <li key={item.story_id} className={i === 0 ? 'daily-item lead' : data.highlights.includes(item.event_id) ? 'daily-item highlight' : 'daily-item'}>

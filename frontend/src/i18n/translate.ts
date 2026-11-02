@@ -1,3 +1,4 @@
+import { READ_ONLY } from '../access'
 // Texts the backend writes (AI summaries, briefs, reports) are Chinese. tr() shows the text as it is until the backend has
 // translated it into the UI language (POST /api/translate), then every component that called useLang() re-renders with it.
 import { getLanguage, notifyTranslations } from './index'
@@ -17,6 +18,7 @@ const keyOf = (lang: string, text: string) => `${lang}\0${text}`
 
 export function tr(text: string | null | undefined): string {
   if (!text) return ''
+  if (READ_ONLY) return text
   const lang = getLanguage()
   if (lang === SOURCE_LANGUAGE || !CJK.test(text)) return text
   const key = keyOf(lang, text)

@@ -9,8 +9,9 @@ import { catName } from './labels'
 type BriefSignal = { id: string; platform: string; title: string; canonical_url: string; byline: string | null; metrics?: Record<string, number> }
 type BriefEvent = { id: string; title: string; platforms: string[]; signals: BriefSignal[]; feedback: { action: string }[]; insight_json: { title_zh: string; what: string } | null }
 type Topic = { title: string; summary: string; why: string; signals_note: string; angles: string[]; value: '高' | '中' | '低'; score: number; category: string; lead_event_id: string; events: BriefEvent[] }
-type BriefData = { id: string; created_at: string; model_name: string; headline: string; candidate_count: number; platforms: string[]; topics: Topic[]; others: BriefEvent[] }
+type BriefData = { id: string; created_at: string; headline: string; candidate_count: number; platforms: string[]; topics: Topic[]; others: BriefEvent[] }
 type Props = {
+  readOnly?: boolean
   stamp: (date: string | null) => string
   platforms: Record<string, string>
   refreshKey: string | undefined
@@ -23,7 +24,7 @@ type Props = {
 
 const valueClass = { 高: 'high', 中: 'mid', 低: 'low' }
 
-export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, onResearch, onSave }: Props) {
+export function Brief({ readOnly = false, stamp, platforms, refreshKey, busy, onGenerate, onOpen, onResearch, onSave }: Props) {
   useLang()
   const [brief, setBrief] = useState<BriefData | null>(null)
   const [missing, setMissing] = useState(false)
@@ -49,7 +50,7 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
     {stale && <div className="notice-line">{t('brief.staleBefore')}<button className="text-button" onClick={() => { setMode('daily'); setChosen(true) }}>{t('brief.daily')}</button>{t('brief.staleAfter')}</div>}
     <div className="page-title"><div><div className="eyebrow">DAILY BRIEF</div><h1>{t('nav.brief')}</h1>
       <p className="muted">{brief ? t('brief.meta', { time: stamp(brief.created_at), platforms: brief.platforms.length, count: brief.candidate_count, topics: brief.topics.length }) : t('brief.metaEmpty')}</p></div>
-      <button disabled={busy} onClick={onGenerate}><RefreshCw size={15}/>{brief ? t('brief.regen') : t('brief.gen')}</button></div>
+      <button hidden={readOnly} disabled={busy} onClick={onGenerate}><RefreshCw size={15}/>{brief ? t('brief.regen') : t('brief.gen')}</button></div>
     {!brief ? <div className="empty"><Sparkles size={36}/><h3>{missing ? t('brief.none') : t('brief.loading')}</h3><p>{t('brief.emptyText')}</p></div> : <>
       {brief.headline && <div className="brief-headline"><Flame size={18}/><p>{tr(brief.headline)}</p></div>}
       <div className="chips category-chips">{[['', brief.topics.length] as const, ...categories].map(([name, count]) => <button key={name} className={category === name ? 'chip selected' : 'chip'} onClick={() => setCategory(name)}>{name ? catName(name) : t('brief.allTopics')}<small>{count}</small></button>)}</div>
@@ -68,8 +69,8 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
             <b>{platforms[s.platform] || s.platform}</b>{[s.byline, ...metricText(s).slice(0, 1)].filter(Boolean).join(' · ')}<ArrowUpRight size={11}/></a>))}</div>
           <div className="topic-actions">
             {lead && <button onClick={() => onOpen(lead.id)}>{t('brief.viewLead')}</button>}
-            {lead && <button className="primary" disabled={busy} onClick={() => onResearch(lead.id)}><Sparkles size={14}/>{t('res.deep')}</button>}
-            {lead && <button className={saved ? 'icon saved' : ''} onClick={() => onSave(lead)}><Bookmark size={14}/>{saved ? t('filter.saved') : t('act.save')}</button>}
+            {!readOnly && lead && <button className="primary" disabled={busy} onClick={() => onResearch(lead.id)}><Sparkles size={14}/>{t('res.deep')}</button>}
+            {!readOnly && lead && <button className={saved ? 'icon saved' : ''} onClick={() => onSave(lead)}><Bookmark size={14}/>{saved ? t('filter.saved') : t('act.save')}</button>}
             <span className="muted">{t('brief.aiNote')}</span>
           </div>
         </article>
@@ -79,7 +80,6 @@ export function Brief({ stamp, platforms, refreshKey, busy, onGenerate, onOpen, 
           <span className="other-platforms">{e.platforms.map(p => platforms[p] || p).join(' / ')}</span>
           <strong>{tr(e.insight_json?.title_zh) || e.title}</strong>{e.insight_json && <small>{tr(e.insight_json.what)}</small>}</button>)}
       </section>}
-      <p className="footnote">{t('brief.footnote', { model: brief.model_name })}</p>
     </>}
   </div>
 }

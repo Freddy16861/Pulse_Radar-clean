@@ -600,3 +600,7 @@ form input { display: block; width: 100%; margin-top: 6px; }
 .local-feeds li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .local-feeds li a { color: var(--accent-text); }
 .local-feeds .icon-button { padding: 2px 6px; font-size: var(--fs-xs); gap: 4px; }
+
+/* Public content view: administrative controls stay in the local workspace. */
+.public-readonly [hidden], .public-readonly .title-actions, .public-readonly .actions, .public-readonly .notes-panel, .public-readonly .idea-studio { display: none !important; }
+.public-readonly .source-groups, .public-readonly .stats > div:not(:first-child) { display: none; }

@@ -261,3 +261,24 @@ class Translation(Base):
     lang: Mapped[str] = mapped_column(index=True)
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(default=now)
+
+class TopicScore(Base):
+    """Topic radar (topics.py): one event's video-topic scores, kept so each event is scored once per input, and the user's verdict on it."""
+    __tablename__ = 'topic_scores'
+    event_id: Mapped[str] = mapped_column(ForeignKey('events.id'), primary_key=True)
+    input_hash: Mapped[str]
+    screen: Mapped[int | None] = mapped_column(default=None)
+    detail_json: Mapped[dict | None] = mapped_column(JSON, default=None)
+    model_name: Mapped[str] = mapped_column(default='')
+    scored_at: Mapped[str] = mapped_column(default=now)
+    verdict: Mapped[str | None] = mapped_column(default=None, index=True)
+    verdict_at: Mapped[str | None] = mapped_column(default=None)
+
+class TopicReport(Base):
+    """One topic radar run: the picked video topics with their cards. Each run is a new snapshot."""
+    __tablename__ = 'topic_reports'
+    id: Mapped[str] = mapped_column(primary_key=True, default=uid)
+    task_id: Mapped[str] = mapped_column(ForeignKey('task_runs.id'), unique=True)
+    created_at: Mapped[str] = mapped_column(default=now, index=True)
+    model_name: Mapped[str]
+    content_json: Mapped[dict] = mapped_column(JSON)

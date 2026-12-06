@@ -97,11 +97,23 @@ def diagnostics():
     b = backend()
     if b == 'agy':
         model = ai.get('agy_model')
+        research_model = ai.get('agy_research_model') or model
+        reasoning_effort = None
+        research_reasoning_effort = None
     elif b == 'codex':
         model = ai.get('codex_model', 'gpt-6-luna')
+        research_model = ai.get('codex_research_model') or model
+        reasoning_effort = ai.get('codex_reasoning_effort', 'low')
+        research_reasoning_effort = ai.get('codex_research_reasoning_effort', 'medium')
     else:
         model = 'Pi 默认模型'
-    return {'pi': {'status': pi_status, 'backend': backend(), 'model': model, 'automatic_research': False, 'tools':['pulseradar_read']}, 'reader': 'Jina Reader (Agent Reach)', 'scheduler_enabled': CONFIG['scheduler']['enabled'], 'daily_scans':CONFIG['scheduler']['daily_scans'], 'scheduler_state':read_ledger(), 'sources': routes_sources.sources(), 'note': '渠道 doctor 健康不等于榜单采集成功；请查看每个来源最后一次实际扫描。'}
+        research_model = model
+        reasoning_effort = None
+        research_reasoning_effort = None
+    return {'pi': {'status': pi_status, 'backend': b, 'model': model, 'research_model': research_model,
+                   'reasoning_effort': reasoning_effort, 'research_reasoning_effort': research_reasoning_effort,
+                   'automatic_research': False, 'tools': ['pulseradar_read']},
+            'reader': 'Jina Reader (Agent Reach)', 'scheduler_enabled': CONFIG['scheduler']['enabled'], 'daily_scans': CONFIG['scheduler']['daily_scans'], 'scheduler_state': read_ledger(), 'sources': routes_sources.sources(), 'note': '渠道 doctor 健康不等于榜单采集成功；请查看每个来源最后一次实际扫描。'}
 
 class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)

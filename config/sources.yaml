@@ -164,11 +164,12 @@ sources:
         - url: 'https://www.anthropic.com/news'
           name: Anthropic News
           tier: T1
-          itemSelector: 'a[class*="PublicationList"][class*="listItem"]'
-          titleSelector: '[class*="__title"]'
+          itemSelector: 'li[class*="_row"], article[class*="_tile"]'
+          linkSelector: 'a[class*="title-link"], a[class*="tileLink"]'
+          titleSelector: 'a[class*="title-link"], h2, h3, [class*="_title"]'
           publishedAtSelector: time
           allowUrlPrefixes: ['https://www.anthropic.com/news/']
-  # Reddit's official RSS needs no login (the .json API is blocked). No vote counts in RSS; posts keep hot order.
+  # Reddit shut down public .rss feeds on 2026-11-13; read via signed-in Chrome on data/browser-profile (login-pulseradar.bat).
   - id: reddit_hot
     name: Reddit · 热门
     platform: reddit
@@ -254,3 +255,110 @@ sources:
     url: https://www.tiktok.com/foryou
     enabled: true
     min_interval_minutes: 120
+  # Topic radar sources (added 2026-12-06): works, demos, launches and hardware, not only AI. All trial-fetched on 2026-12-06.
+  - id: x_accounts
+    name: X · 重点账号
+    platform: x
+    board: accounts
+    tier: T1
+    url: https://x.com/
+    enabled: true
+    min_interval_minutes: 120
+    config_json:
+      max_items: 80
+      per_account: 6
+      accounts:
+        - {name: elonmusk, tier: T1}
+        - {name: Tesla, tier: T1}
+        - {name: SpaceX, tier: T1}
+        - {name: OpenAI, tier: T1}
+        - {name: AnthropicAI, tier: T1}
+        - {name: GoogleDeepMind, tier: T1}
+        - {name: nvidia, tier: T1}
+        - {name: AIatMeta, tier: T1}
+        - {name: Figure_robot, tier: T1}
+        - {name: BostonDynamics, tier: T1}
+        - {name: UnitreeRobotics, tier: T1}
+        - {name: Waymo, tier: T1}
+        - {name: karpathy, tier: T2}
+        - {name: demishassabis, tier: T2}
+  - id: reddit_tech
+    name: Reddit · 科技与作品
+    platform: reddit
+    board: tech
+    tier: T2
+    url: https://www.reddit.com/
+    enabled: true
+    min_interval_minutes: 120
+    config_json:
+      max_items: 80
+      subreddits:
+        - {name: proceduralgeneration}
+        - {name: threejs}
+        - {name: GraphicsProgramming}
+        - {name: creativecoding}
+        - {name: GaussianSplatting}
+        - {name: shaders}
+        - {name: webgpu}
+        - {name: robotics}
+        - {name: SelfDrivingCars}
+        - {name: teslamotors}
+        - {name: SpaceXLounge}
+        - {name: hardware}
+        - {name: 3Dprinting}
+        - {name: electronics}
+        - {name: raspberry_pi}
+        - {name: arduino}
+        - {name: StableDiffusion}
+  - id: youtube_official
+    name: YouTube · 科技公司官方
+    platform: youtube
+    board: official
+    tier: T1
+    url: https://www.youtube.com/feeds/videos.xml
+    enabled: true
+    min_interval_minutes: 120
+    config_json:
+      max_items: 80
+      channels:
+        - {id: UC5WjFrtBdufl6CZojX3D8dQ, name: Tesla, tier: T1}
+        - {id: UCtI0Hodo5o5dUb67FeUjDeA, name: SpaceX, tier: T1}
+        - {id: UCHuiy8bXnmK5nisYHUd1J5g, name: NVIDIA, tier: T1}
+        - {id: UC7vVhkEfw4nOGp8TyDk7RcQ, name: Boston Dynamics, tier: T1}
+        - {id: UCYlq-KmwPjc1DtsGmthFqSQ, name: Figure, tier: T1}
+        - {id: UCsMbp4V8oxzHCMdOUP-3oWw, name: Unitree Robotics, tier: T1}
+        - {id: UCN-StetwWuVYf-MU2_NVj4A, name: Agility Robotics, tier: T1}
+        - {id: UCP7jMXSY2xbc3KCAE0MHQ-A, name: Google DeepMind, tier: T1}
+        - {id: UCXZCJLdBC09xxGZ6gcdrc6A, name: OpenAI, tier: T1}
+        - {id: UCrDwWp7EBBv4NwvScIpBDOA, name: Anthropic, tier: T1}
+        - {id: UCE_M8A5yxnLfW0KghEeajjw, name: Apple, tier: T1}
+        - {id: UCK8sQmJBp8GCxrOtXWBpyEA, name: Google, tier: T1}
+        - {id: UCFtEEv80fQVKkD4h1PF-Xqw, name: Microsoft, tier: T1}
+  - id: rss_tech
+    name: RSS · 科技作品与硬件
+    platform: rss
+    board: tech
+    tier: T2
+    url: ''
+    enabled: true
+    min_interval_minutes: 120
+    config_json:
+      max_items: 80
+      feeds:
+        - {url: 'https://hnrss.org/show?points=100', name: Show HN（100 分以上）, tier: T2}
+        - {url: 'https://hackaday.com/feed/', name: Hackaday, tier: T2}
+        - {url: 'https://spectrum.ieee.org/feeds/topic/robotics.rss', name: IEEE Spectrum 机器人, tier: T2}
+        - {url: 'https://blogs.nvidia.com/feed/', name: NVIDIA Blog, tier: T1}
+        - {url: 'https://www.technologyreview.com/feed/', name: MIT Technology Review, tier: T2}
+        - {url: 'https://feeds.arstechnica.com/arstechnica/technology-lab', name: Ars Technica, tier: T2}
+        - {url: 'https://www.theverge.com/rss/index.xml', name: The Verge, tier: T2}
+        - {url: 'https://simonwillison.net/atom/everything/', name: Simon Willison, tier: T2}
+        - {url: 'https://www.pouet.net/export/lastprodsreleased.rss.php', name: Pouët 新作品（demoscene）, tier: T2}
+  - id: hf_papers
+    name: Hugging Face · 每日论文
+    platform: huggingface
+    board: papers
+    tier: T1_5
+    url: https://huggingface.co/api/daily_papers
+    enabled: true
+    min_interval_minutes: 240

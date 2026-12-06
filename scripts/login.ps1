@@ -20,7 +20,7 @@ if ($busy) {
     exit 1
 }
 Write-Host '[PulseRadar] 正在打开专用浏览器（与日常 Chrome 分开）。'
-Write-Host '请在打开的页面里登录 Instagram、Facebook、TikTok 专用账号（TikTok 建议用手机扫码登录）。'
+Write-Host '请在打开的页面里登录 Instagram、Facebook、TikTok、Reddit 账号（TikTok 建议用手机扫码登录）。'
 Write-Host '登录完关闭整个窗口即可；之后的扫描会在后台复用这个登录状态。'
 Start-Process -FilePath $chrome -ArgumentList @("--user-data-dir=`"$profileDir`"", '--no-first-run', '--disable-background-mode',
-    'https://www.instagram.com/accounts/login/', 'https://www.facebook.com/login/', 'https://www.tiktok.com/login')
+    'https://www.instagram.com/accounts/login/', 'https://www.facebook.com/login/', 'https://www.tiktok.com/login', 'https://www.reddit.com/login/')

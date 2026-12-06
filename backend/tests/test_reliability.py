@@ -37,6 +37,10 @@ def test_scan_interval_reuses_finished_task():
     again,created=create_scan()
     assert again==task_id and not created
     with pytest.raises(ValueError,match='source_cooldown'):create_scan(['hn_top'])
+    # A finished scan from long before the interval is not reused: the user is told the sources are cooling down.
+    with Session.begin() as s:
+        s.get(Task,task_id).created_at='2026-10-20T11:25:00+00:00'
+    with pytest.raises(ValueError,match='source_cooldown'):create_scan()
 
 def test_slot_is_durable_and_backup_restores():
     scan_slot('2026-10-18T07:30')

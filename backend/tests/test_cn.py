@@ -54,10 +54,24 @@ async def test_chinese_sources_route_to_the_right_adapter(monkeypatch):
     opened = []
     async def fake_capture(urls, markers, login_marker=None, scrolls=4, html=False, **kw):
         opened.append((urls[0], html))
-        return [text('weibo_tech.html')] if html else [text('bilibili_rank.json')]
+        return [text('weibo_tech.html')]
     monkeypatch.setattr(social, 'capture', fake_capture)
     weibo = await fetch(source('weibo_tech', 'weibo'))
-    bili = await fetch(source('bilibili_rank', 'bilibili'))  # bilibili is a JSON platform, but rankings need the browser
-    assert weibo.status == bili.status == 'success' and len(weibo.items) == 4 and len(bili.items) == 3
-    assert opened == [('https://s.weibo.com/top/summary?cate=tech', True), ('https://www.bilibili.com/v/popular/rank/knowledge', False)]
-    assert bili.parser_version == 'headless-chrome-v1'
+    assert weibo.status == 'success' and len(weibo.items) == 4
+    assert opened == [('https://s.weibo.com/top/summary?cate=tech', True)]
+
+    wbi_calls = []
+    def bili_handler(request):
+        wbi_calls.append(request.url.path)
+        if request.url.path == '/x/web-interface/nav':
+            return httpx.Response(200, json={'code': 0, 'data': {'wbi_img': {
+                'img_url': 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+                'sub_url': 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+            }}})
+        assert 'w_rid' in request.url.params and 'wts' in request.url.params
+        return httpx.Response(200, json=load('bilibili_rank.json'))
+    monkeypatch.setattr(sources.httpx, 'AsyncClient', lambda **kw: real(transport=httpx.MockTransport(bili_handler), **kw))
+    bili = await fetch(source('bilibili_rank', 'bilibili'))
+    assert bili.status == 'success' and len(bili.items) == 3
+    assert wbi_calls == ['/x/web-interface/nav', '/x/web-interface/ranking/v2']
+    assert bili.parser_version == 'bili-wbi-v1'

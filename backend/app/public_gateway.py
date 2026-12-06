@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
-READ_PATH = re.compile(r'/api/(?:events(?:/[A-Za-z0-9_-]+)?|briefs(?:/[A-Za-z0-9_-]+)?|daily(?:/[A-Za-z0-9_-]+)?|categories|insights)')
+READ_PATH = re.compile(r'/api/(?:events(?:/[A-Za-z0-9_-]+)?|briefs(?:/[A-Za-z0-9_-]+)?|daily(?:/[A-Za-z0-9_-]+)?|topics/latest|categories|insights)')
 
 
 @asynccontextmanager

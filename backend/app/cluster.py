@@ -381,6 +381,9 @@ def create_cluster(source='manual', brief_if_older=None, limit=None):
         if source != 'manual' and CONFIG['pi'].get('automatic_brief', False):
             from .brief import create_brief
             create_brief(source='scan' if brief_if_older is not None else 'cluster', if_older_than_hours=brief_if_older)
+        if source != 'manual':
+            from .topics import chain_after_cluster
+            chain_after_cluster('cluster')
         return None, False
     if source != 'manual' and not CONFIG['pi'].get('automatic_cluster', True):
         return next_step()
@@ -516,3 +519,6 @@ async def execute_cluster(task_id):
     if status != 'cancelled' and CONFIG['pi'].get('automatic_brief', False) and payload.get('trigger') != 'manual':
         from .brief import create_brief
         create_brief(source='cluster', if_older_than_hours=payload.get('brief_if_older'))
+    if status != 'cancelled' and payload.get('trigger') != 'manual':
+        from .topics import chain_after_cluster
+        chain_after_cluster('cluster')

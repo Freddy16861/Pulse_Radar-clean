@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import json
 import httpx
 import pytest
-from app import sources
+from app import social, sources
 from app.db import Session
 from app.models import Source
 from app.sources import parse_json, parse_feed, fetch
@@ -157,26 +157,50 @@ def test_reddit_feed_keeps_hot_order_and_links_out():
     assert image.url.startswith('https://www.reddit.com/r/mildlyinteresting/comments/') and image.summary is None  # not the i.redd.it file
 
 async def test_reddit_interleaves_subreddits_and_dedupes(monkeypatch):
-    monkeypatch.setattr(sources, 'REDDIT_GAP_SECONDS', 0)
-    xml = (FIXTURES / 'reddit.xml').read_text(encoding='utf-8')
-    other = xml.replace('t3_1x95491', 't3_other1').replace('t3_1x8s73i', 't3_other2')
+    from datetime import datetime, timezone
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    def listing(posts):
+        return json.dumps({'kind': 'Listing', 'data': {'children': [{'kind': 't3', 'data': p} for p in posts]}})
+    pop = listing([
+        {'name': 't3_1x95491', 'title': 'DeepSeek-V4.1-Flash released', 'permalink': '/r/LocalLLaMA/comments/1x95491/x/',
+         'url_overridden_by_dest': 'https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF', 'is_self': False,
+         'subreddit_name_prefixed': 'r/LocalLLaMA', 'author': 'MundanePercentage674', 'score': 420, 'num_comments': 38, 'created_utc': now_ts - 600},
+        {'name': 't3_1x8s73i', 'title': 'Self post', 'permalink': '/r/LocalLLaMA/comments/1x8s73i/self/',
+         'url': 'https://www.reddit.com/r/LocalLLaMA/comments/1x8s73i/self/', 'is_self': True, 'selftext': 'Body paragraph here.',
+         'subreddit_name_prefixed': 'r/LocalLLaMA', 'author': 'alice', 'score': 15, 'num_comments': 4, 'created_utc': now_ts - 1200},
+        {'name': 't3_1x9anjp', 'title': 'Image post', 'permalink': '/r/mildlyinteresting/comments/1x9anjp/img/',
+         'url_overridden_by_dest': 'https://i.redd.it/example.jpg', 'is_self': False,
+         'subreddit_name_prefixed': 'r/mildlyinteresting', 'author': 'bob', 'score': 90, 'num_comments': 7, 'created_utc': now_ts - 1800},
+    ])
+    other = listing([
+        {'name': 't3_other1', 'title': 'Other 1', 'permalink': '/r/singularity/comments/other1/o1/',
+         'url': 'https://www.reddit.com/r/singularity/comments/other1/o1/', 'is_self': True,
+         'subreddit_name_prefixed': 'r/singularity', 'author': 'carol', 'score': 55, 'num_comments': 9, 'created_utc': now_ts - 900},
+        {'name': 't3_1x8s73i', 'title': 'Self post', 'permalink': '/r/LocalLLaMA/comments/1x8s73i/self/',
+         'url': 'https://www.reddit.com/r/LocalLLaMA/comments/1x8s73i/self/', 'is_self': True,
+         'subreddit_name_prefixed': 'r/LocalLLaMA', 'author': 'alice', 'score': 15, 'num_comments': 4, 'created_utc': now_ts - 1200},
+    ])
     seen = []
-    def handler(request):
-        seen.append(request.url.path)
-        return httpx.Response(200, text=xml if 'popular' in request.url.path else other)
-    mock_transport(monkeypatch, handler)
+    async def fake_capture(paths):
+        seen.append(paths)
+        return [(200, pop if 'popular' in p else other) for p in paths]
+    monkeypatch.setattr(social, 'capture_reddit', fake_capture)
     source = SimpleNamespace(id='reddit_hot', board='hot', platform='reddit', url='', config_json={'subreddits': [{'name': 'LocalLLaMA'}, {'name': 'Popular'}, {'name': 'singularity'}]})
-    batch = await fetch(source, 30, 24 * 365 * 10)
-    # Reddit allows one anonymous feed request a minute: r/popular alone, everything else in one combined feed.
-    assert seen == ['/r/popular/.rss', '/r/LocalLLaMA+singularity/.rss']
-    assert [i.external_id for i in batch.items] == ['t3_1x95491', 't3_other1', 't3_1x8s73i', 't3_other2', 't3_1x9anjp']
-    assert [i.rank for i in batch.items] == [1, 2, 3, 4, 5] and batch.status == 'success'
-    # A 429 waits out the per-minute budget and retries once; only a second 429 counts as a failure.
-    replies = iter([httpx.Response(429), httpx.Response(200, text=xml), httpx.Response(200, text=other)])
-    mock_transport(monkeypatch, lambda request: next(replies))
-    assert (await fetch(source, 30, 24 * 365 * 10)).status == 'success'
-    mock_transport(monkeypatch, lambda request: httpx.Response(429))
+    batch = await fetch(source, 30, 48)
+    assert seen == [['/r/popular.json?limit=50&raw_json=1', '/r/LocalLLaMA+singularity/.json?limit=50&raw_json=1']]
+    assert [i.external_id for i in batch.items] == ['t3_1x95491', 't3_other1', 't3_1x8s73i', 't3_1x9anjp']
+    assert [i.rank for i in batch.items] == [1, 2, 3, 4] and batch.status == 'success'
+    assert batch.items[0].url == 'https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF'
+    assert batch.items[0].metrics == {'points': 420, 'comments': 38}
+    assert batch.items[3].url == 'https://www.reddit.com/r/mildlyinteresting/comments/1x9anjp/img/'
+    async def rate_limited(paths):
+        return [(429, '') for _ in paths]
+    monkeypatch.setattr(social, 'capture_reddit', rate_limited)
     assert (await fetch(source, 30, 48)).error_code == 'rate_limited'
+    async def unauth(paths):
+        return [(403, '') for _ in paths]
+    monkeypatch.setattr(social, 'capture_reddit', unauth)
+    assert (await fetch(source, 30, 48)).error_code == 'auth_required'
 
 def test_reddit_and_x_are_seeded_and_subreddits_validated(client):
     with Session() as s:
@@ -185,7 +209,7 @@ def test_reddit_and_x_are_seeded_and_subreddits_validated(client):
     saved = client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': 'LocalLLaMA'}]})
     assert saved.status_code == 200 and saved.json()['config_json']['subreddits'] == [{'name': 'LocalLLaMA'}]
     assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': '../etc'}]}).status_code == 422
-    assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': f's{i}x'} for i in range(11)]}).status_code == 422
+    assert client.patch('/api/sources/reddit_hot', json={'subreddits': [{'name': f's{i}x'} for i in range(25)]}).status_code == 422
     assert client.patch('/api/sources/rss_feeds', json={'subreddits': []}).status_code == 400
 
 async def test_enrich_skips_reddit_hosted_posts(monkeypatch):
@@ -225,3 +249,56 @@ async def test_enrich_direct_reader_never_calls_jina_and_off_reads_nothing(monke
     items = [Item('p', 'https://blog.example/p', 'Post', 1, {})]
     assert await enrich('rss', items, reader='direct') == 1 and items[0].summary == 'Only a description.' and seen == ['blog.example']
     assert await enrich('rss', [Item('q', 'https://blog.example/q', 'Post', 1, {})], reader='off') == 0 and seen == ['blog.example']
+
+
+async def test_github_trending_html_direct_fetch(monkeypatch):
+    html_body = '''
+    <html><body>
+      <article class="Box-row">
+        <h2><a href="/openai/codex"> openai / codex </a></h2>
+        <p>Lightweight coding agent that runs in your terminal.</p>
+        <span itemprop="programmingLanguage">Rust</span>
+        <a href="/openai/codex/stargazers">12,345</a>
+        <a href="/openai/codex/forks">1,200</a>
+        <span class="d-inline-block float-sm-right">456 stars today</span>
+      </article>
+    </body></html>
+    '''
+    seen = []
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, text=html_body)
+    mock_transport(monkeypatch, handler)
+    batch = await fetch(SimpleNamespace(id='github_trending', board='daily', platform='github', url='https://github.com/trending?since=daily', config_json={}))
+    assert batch.status == 'success' and batch.parser_version == 'html-v1'
+    assert seen == ['https://github.com/trending?since=daily']
+    assert len(batch.items) == 1
+    repo = batch.items[0]
+    assert repo.external_id == 'openai/codex' and repo.byline == 'Rust'
+    assert repo.metrics == {'stars': 12345, 'forks': 1200, 'stars_today': 456}
+    assert repo.summary.startswith('Lightweight coding agent')
+
+def test_hf_daily_papers_rank_by_upvotes():
+    from app.sources import parse_json
+    rows = [{'title': 'Low', 'numComments': 0, 'paper': {'id': '2612.00001', 'title': 'Low', 'upvotes': 3, 'summary': 'a', 'submittedOnDailyAt': '2026-12-04T00:00:00.000Z'}},
+            {'title': 'High', 'numComments': 4, 'paper': {'id': '2612.00002', 'title': 'High', 'upvotes': 77, 'summary': 'b', 'submittedOnDailyAt': '2026-12-05T00:00:00.000Z'}}]
+    items = parse_json('hf_papers', rows)
+    assert [i.title for i in items] == ['High', 'Low'] and items[0].url == 'https://huggingface.co/papers/2612.00002'
+    assert items[0].metrics == {'upvotes': 77, 'comments': 4} and items[0].published_at.startswith('2026-12-05')
+
+async def test_source_max_items_overrides_the_default_cap(monkeypatch):
+    from types import SimpleNamespace
+    from app import sources
+    rows = [{'title': f'P{i}', 'numComments': 0, 'paper': {'id': f'2612.{i:05}', 'title': f'P{i}', 'upvotes': i}} for i in range(30)]
+    class Response:
+        status_code = 200
+        content = b'x'
+        def json(self):
+            return rows
+    async def fake_get(client, url, headers=None):
+        return Response()
+    monkeypatch.setattr(sources, 'get', fake_get)
+    src = SimpleNamespace(id='hf_papers', board='papers', platform='huggingface', url='https://huggingface.co/api/daily_papers', config_json={})
+    assert len((await sources.fetch(src, 10)).items) == 10
+    src.config_json = {'max_items': 25}
+    assert len((await sources.fetch(src, 10)).items) == 25

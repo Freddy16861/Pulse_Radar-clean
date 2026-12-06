@@ -22,7 +22,7 @@ GENERIC = {'ai', 'llm', 'llms', 'agent', 'agents', 'aiagent', '开源', '大模�
            'weibo', '微博', 'douyin', '抖音', 'toutiao', '头条', '今日头条', 'baidu', '百度', 'juejin', '掘金', '热搜'}
 # The one metric per platform whose growth means "more people are paying attention".
 PRIMARY = {'hackernews': ('points', 'points'), 'github': ('stars', 'stars'), 'huggingface': ('likes', 'likes'), 'bilibili': ('view', 'plays'),
-           'v2ex': ('replies', 'replies'), 'zhihu': ('heat', 'heat'), 'youtube': ('views', 'plays'),
+           'v2ex': ('replies', 'replies'), 'zhihu': ('heat', 'heat'), 'youtube': ('views', 'plays'), 'reddit': ('points', 'points'),
            'x': ('posts', 'posts'), 'instagram': ('like_count', 'likes'), 'facebook': ('reactions', 'likes'), 'tiktok': ('playCount', 'plays'),
            'weibo': ('heat', 'heat'), 'douyin': ('hot_value', 'heat'), 'toutiao': ('heat', 'heat'), 'juejin': ('view', 'reads')}
 

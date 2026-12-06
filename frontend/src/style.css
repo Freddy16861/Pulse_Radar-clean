@@ -604,3 +604,11 @@ form input { display: block; width: 100%; margin-top: 6px; }
 /* Public content view: administrative controls stay in the local workspace. */
 .public-readonly [hidden], .public-readonly .title-actions, .public-readonly .actions, .public-readonly .notes-panel, .public-readonly .idea-studio { display: none !important; }
 .public-readonly .source-groups, .public-readonly .stats > div:not(:first-child) { display: none; }
+
+/* Topic radar (Topics.tsx) */
+.topics-howto { margin: -4px 0 16px; font-size: var(--fs-sm); }
+.topics-note { margin-top: 16px; font-size: var(--fs-xs); }
+.topic-actions .verdict.on.want { background: var(--success-soft); color: var(--success); border-color: var(--success); }
+.topic-actions .verdict.on.skip { background: #eef1f4; color: var(--text-2); border-color: var(--border-strong); }
+.topic-actions .verdict.on.done { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.topic-card.verdict-skip { opacity: .6; }

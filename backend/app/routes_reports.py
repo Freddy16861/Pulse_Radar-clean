@@ -118,3 +118,47 @@ async def translate_texts(data: TranslateInput):
             raise HTTPException(503, exc.code)
         translate.enqueue(data.lang, missing)
     return {'translations': {t: v for t, v in found.items() if v is not None}, 'pending': translate.outstanding(data.lang, missing)}
+
+# ---------- topic radar (topics.py) ----------
+
+@router.post('/api/topics', status_code=202)
+def topics_now():
+    from .topics import create_topics
+    task_id, reason = create_topics('manual')
+    if not task_id:
+        raise HTTPException(503 if reason == 'pi_unavailable' else 409, reason)
+    return {'task_id': task_id, 'events_url': f'/api/tasks/{task_id}/stream'}
+
+@router.get('/api/topics/latest')
+def topics_latest():
+    """The newest radar run, with each pick's events expanded (current signals and metrics) and the user's verdict."""
+    from .models import TopicReport, TopicScore
+    with Session() as s:
+        report = s.scalar(select(TopicReport).order_by(TopicReport.created_at.desc()).limit(1))
+        if not report:
+            raise HTTPException(404, 'topics_not_found')
+        content = report.content_json
+        picks = []
+        for pick in content.get('picks', []):
+            events = [event_data(s, e) for e in (s.get(Event, i) for i in pick['event_ids']) if e]
+            if not events:
+                continue
+            row = s.get(TopicScore, pick['lead_event_id'])
+            picks.append({**pick, 'events': events, 'verdict': row.verdict if row else None})
+        return {'id': report.id, 'created_at': report.created_at, 'model_name': report.model_name,
+                **{k: content.get(k) for k in ('window_hours', 'candidate_count', 'screened', 'detailed', 'failed_batches', 'weights')}, 'picks': picks}
+
+class VerdictInput(BaseModel):
+    verdict: str = Field(pattern='^(want|skip|done|reset)$')
+
+@router.post('/api/topics/{event_id}/verdict')
+def topic_verdict(event_id: str, data: VerdictInput):
+    """the user's call on a pick: skipped and done ones are not picked again; recent verdicts guide the next scoring."""
+    from .models import TopicScore, now
+    with Session.begin() as s:
+        if not s.get(Event, event_id):
+            raise HTTPException(404, 'event_not_found')
+        row = s.get(TopicScore, event_id) or TopicScore(event_id=event_id, input_hash='')
+        row.verdict, row.verdict_at = (None, None) if data.verdict == 'reset' else (data.verdict, now())
+        s.add(row)
+    return {'status': 'ok'}

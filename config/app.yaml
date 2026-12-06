@@ -20,6 +20,15 @@ backup:
 # Pruned daily before the 19:00 backup, then VACUUM. Each signal keeps its first and latest snapshot.
 # Tech and AI only, everywhere (topic.py): pages, briefs, daily reports and RSS output show an item only after the AI digest
 # has read it, put it outside 大众热点 and given it at least this relevance (0–100). Off-topic items are kept but never shown.
+# Topic radar (backend/app/topics.py): video-breakdown topics picked from recent events after each scan's clustering.
+# Each event's title is screened once (about 120 per model call), the best get a detailed score once, then one call writes the cards.
+topics:
+  automatic: true
+  window_hours: 72
+  # Most new titles screened per run, and most events given a detailed score per run.
+  screen_max: 400
+  detail_max: 80
+  picks: 8
 topic:
   min_relevance: 60
 retention:

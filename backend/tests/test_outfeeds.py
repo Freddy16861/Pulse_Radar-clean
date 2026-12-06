@@ -19,7 +19,8 @@ def load():
     delta = datetime.now(timezone.utc) - timedelta(hours=1) - newest
     with Session.begin() as s:
         boards = {}
-        for source in s.scalars(select(Source).order_by(Source.id)):
+        # The fixture rows came from the original boards; the topic radar's account and paper sources sort before them.
+        for source in s.scalars(select(Source).where(Source.id.not_in(['x_accounts', 'hf_papers'])).order_by(Source.id)):
             boards.setdefault(source.platform, source)
         task = Task(task_type='scan'); s.add(task); s.flush()
         runs = {}

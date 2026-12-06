@@ -8,12 +8,14 @@ Parsers are pure functions over those bodies so they can be tested from fixtures
 """
 import asyncio
 import base64
+import html
 import json
 import os
 import shutil
 import re
 import subprocess
 from datetime import datetime, timedelta, timezone
+from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -129,6 +131,68 @@ def parse_x_trends(data) -> list[dict]:
     return rows
 
 
+def x_tweet_rows(tweets, screen_name: str, cutoff: str, per_account: int = 6) -> list[dict]:
+    """An account's own recent posts (no retweets, no one-word replies), most liked first.
+    A quoted post's text is kept with it: launches are often announced by quoting the product account."""
+    rows = []
+    for tweet in tweets:
+        if tweet.is_retweet or (tweet.author and tweet.author.screen_name.lower() != screen_name.lower()):
+            continue
+        try:
+            published = datetime.strptime(tweet.created_at, '%a %b %d %H:%M:%S %z %Y').astimezone(timezone.utc).isoformat()
+        except (TypeError, ValueError):
+            continue
+        text = re.sub(r'https://t\.co/\w+', '', tweet.text or '').strip()
+        quoted = re.sub(r'https://t\.co/\w+', '', (tweet.quoted_tweet.text if tweet.quoted_tweet else '') or '').strip()
+        if published < cutoff or (len(text) < 25 and not tweet.media and not quoted):
+            continue
+        m = tweet.metrics
+        metrics = {k: v for k, v in (('likes', m.likes), ('views', m.views), ('retweets', m.retweets), ('replies', m.replies)) if v}
+        rows.append({'external_id': f'tweet:{tweet.id}', 'url': f'https://x.com/{screen_name}/status/{tweet.id}',
+                     'title': headline(f'{text}：{quoted}' if quoted and len(text) < 25 else text or quoted), 'summary': (text + ('\n> ' + quoted if quoted else ''))[:600] or None,
+                     'metrics': metrics, 'published_at': published, 'byline': f'@{screen_name}'})
+    rows.sort(key=lambda row: row['metrics'].get('likes', 0), reverse=True)
+    return rows[:per_account]
+
+
+_x_user_ids: dict[str, str] = {}
+
+
+def _x_accounts(client, config: dict, max_age_hours: int):
+    accounts = [a for a in (config or {}).get('accounts', []) if a.get('name')]
+    if not accounts:
+        raise SocialError('no_feeds_configured')
+    from twitter_cli.exceptions import AuthenticationError, RateLimitError, TwitterAPIError, TwitterError
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    lists, failed = [], 0
+    for i, account in enumerate(accounts):
+        name = account['name'].lstrip('@')
+        try:
+            uid = _x_user_ids.get(name.lower()) or client.resolve_user_id(name)
+            _x_user_ids[name.lower()] = uid  # screen name -> id is stable; saves one call per account on later scans
+            lists.append(x_tweet_rows(client.fetch_user_tweets(uid, count=20), name, cutoff, int(config.get('per_account', 6))))
+        except (AuthenticationError, RateLimitError) as exc:
+            if lists and isinstance(exc, RateLimitError):
+                failed += len(accounts) - i
+                break
+            raise
+        except TwitterAPIError as exc:
+            # A 429 holds for every later account too (one budget per 15 minutes): keep what was read, ask no more.
+            if getattr(exc, 'status_code', None) != 429:
+                failed += 1
+                continue
+            if not lists:
+                raise
+            failed += len(accounts) - i
+            break
+        except TwitterError:
+            failed += 1
+    if failed == len(accounts):
+        raise SocialError('source_unavailable')
+    # Interleave accounts so one prolific poster can't fill the board.
+    return [row for group in zip_longest(*lists) for row in group if row], failed
+
+
 def _twitter_credentials():
     token, ct0 = os.environ.get('TWITTER_AUTH_TOKEN'), os.environ.get('TWITTER_CT0')
     if token and ct0:
@@ -144,13 +208,15 @@ def _twitter_credentials():
     return conf['twitter_auth_token'], conf['twitter_ct0']
 
 
-def _x_call(source_id: str, woeid: int):
+def _x_call(source_id: str, woeid: int, config: dict | None = None, max_age_hours: int = 48):
     import logging
     from twitter_cli.client import TwitterClient
     from twitter_cli.exceptions import AuthenticationError, NetworkError, QueryIdError, RateLimitError, TwitterAPIError, TwitterError
     logging.getLogger('twitter_cli').setLevel(logging.ERROR)  # Its debug logs include request headers.
     try:
         client = TwitterClient(*_twitter_credentials(), rate_limit_config={'requestDelay': 1, 'maxRetries': 1})
+        if source_id == 'x_accounts':
+            return _x_accounts(client, config or {}, max_age_hours)
         if source_id == 'x_explore':
             return parse_x_explore(client._graphql_get('ExplorePage', {'cursor': ''}, {}))
         return parse_x_trends(client._api_get(f'https://x.com/i/api/1.1/trends/place.json?id={int(woeid)}'))
@@ -169,9 +235,14 @@ def _x_call(source_id: str, woeid: int):
         raise SocialError('source_unavailable')
 
 
-async def read_x(source) -> list[dict]:
-    woeid = (source.config_json or {}).get('woeid', 23424977)  # United States
-    return await asyncio.to_thread(_x_call, source.id, woeid)
+async def read_x(source, max_age_hours: int = 48) -> tuple[list[dict], str | None]:
+    """Returns (rows, warning)."""
+    config = source.config_json or {}
+    result = await asyncio.to_thread(_x_call, source.id, config.get('woeid', 23424977), config, max_age_hours)  # woeid: United States
+    if source.id == 'x_accounts':
+        rows, failed = result
+        return rows, 'some_accounts_failed' if failed else None
+    return result, None
 
 
 # ---------- Instagram / Facebook / TikTok (headless Chrome) ----------
@@ -286,6 +357,151 @@ def parse_bilibili_rank(bodies: list[str]) -> list[dict]:
     return []
 
 
+# ---------- Reddit (signed-in Chrome, same-origin .json) ----------
+
+def reddit_paths(config: dict) -> list[str]:
+    """Same-origin JSON paths for a Reddit source: popular/all alone, remaining subreddits combined."""
+    names = [sub['name'] for sub in (config or {}).get('subreddits', []) if sub.get('name')]
+    if not names:
+        raise SocialError('no_feeds_configured')
+    picked = [name for name in names if name.lower() not in ('popular', 'all')]
+    paths = [f'/r/{name.lower()}.json?limit=50&raw_json=1' for name in names if name.lower() in ('popular', 'all')][:1]
+    # Default sort is hot; Reddit answers /r/x/hot.json with 403 for browser sessions, /r/x/.json with 200.
+    # Groups of 6: one combined listing holds 50 posts, and big subreddits would crowd small ones out of a longer list.
+    return paths + [f"/r/{'+'.join(picked[i:i + 6])}/.json?limit=50&raw_json=1" for i in range(0, len(picked), 6)]
+
+
+def parse_reddit_listing(body: str) -> list[dict]:
+    """Parse a Reddit Listing JSON payload into normalised row dicts."""
+    from .sources import clean_text, reddit_hosted
+    doc = json.loads(body)
+    rows = []
+    for child in ((doc.get('data') or {}).get('children') or []):
+        if not isinstance(child, dict) or child.get('kind') != 't3':
+            continue
+        d = child.get('data') or {}
+        if d.get('promoted'):
+            continue
+        external_id = d.get('name') or (f"t3_{d['id']}" if d.get('id') else None)
+        title = html.unescape((d.get('title') or '').strip())
+        raw_permalink = (d.get('permalink') or '').strip()
+        permalink = f'https://www.reddit.com{raw_permalink}' if raw_permalink.startswith('/') else raw_permalink
+        raw_url = (d.get('url_overridden_by_dest') or d.get('url') or permalink).strip()
+        if d.get('is_self') or reddit_hosted(raw_url) or urlsplit(raw_url).scheme != 'https':
+            url = permalink
+        else:
+            url = raw_url
+        if not external_id or not title or not url:
+            continue
+        metrics = {}
+        if isinstance(d.get('score'), int):
+            metrics['points'] = d['score']
+        if isinstance(d.get('num_comments'), int):
+            metrics['comments'] = d['num_comments']
+        sub = d.get('subreddit_name_prefixed') or (f"r/{d['subreddit']}" if d.get('subreddit') else None)
+        author = (d.get('author') or '').strip().lstrip('/')
+        author_label = None if not author or author == '[deleted]' else (author if author.startswith('u/') else f'u/{author}')
+        rows.append({
+            'external_id': external_id,
+            'url': url,
+            'title': title,
+            'summary': clean_text(d.get('selftext')),
+            'metrics': metrics,
+            'published_at': _iso(d.get('created_utc')),
+            'byline': ' · '.join(filter(None, [sub, author_label])) or None,
+        })
+    return rows
+
+
+async def capture_reddit(paths: list[str]) -> list[tuple[int, str]]:
+    """Open reddit.com in the signed-in headless Chrome profile and fetch same-origin JSON listings."""
+    if not CHROME.exists():
+        raise SocialError('browser_unavailable')
+    from playwright.async_api import async_playwright, Error as PlaywrightError
+    async with _browser_lock:
+        PROFILE.mkdir(parents=True, exist_ok=True)
+        agent = f'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{await asyncio.to_thread(_chrome_version)} Safari/537.36'
+        async with async_playwright() as p:
+            try:
+                context = await p.chromium.launch_persistent_context(
+                    str(PROFILE), executable_path=str(CHROME), headless=True, user_agent=agent,
+                    ignore_default_args=['--enable-automation'], viewport={'width': 1366, 'height': 900}, locale='en-US',
+                )
+            except PlaywrightError:
+                raise SocialError('browser_busy')
+            try:
+                cookies = await context.cookies('https://www.reddit.com')
+                if not any(c.get('name') in ('reddit_session', 'token_v2') and c.get('value') for c in cookies):
+                    raise SocialError('auth_required')
+                page = context.pages[0] if context.pages else await context.new_page()
+                await page.goto('https://www.reddit.com/', wait_until='domcontentloaded', timeout=60_000)
+                await asyncio.sleep(2)
+                if '/login' in page.url:
+                    raise SocialError('auth_required')
+                me = await page.evaluate("""async () => {
+                    const res = await fetch('/api/me.json', { credentials: 'include', headers: { 'Accept': 'application/json' } });
+                    if (res.status === 401 || res.status === 403) return { status: res.status };
+                    if (!res.ok) return { status: res.status };
+                    const body = await res.json().catch(() => null);
+                    return { status: res.status, name: body && body.data && body.data.name ? String(body.data.name) : null };
+                }""")
+                if me.get('status') in (401, 403) or (me.get('status') == 200 and not me.get('name')):
+                    raise SocialError('auth_required')
+                if me.get('status') == 429:
+                    raise SocialError('rate_limited')
+                results = []
+                for idx, path in enumerate(paths):
+                    if idx:
+                        await asyncio.sleep(1.5)
+                    reply = await page.evaluate("""async (url) => {
+                        const res = await fetch(url, { credentials: 'include', headers: { 'Accept': 'application/json' } });
+                        return { status: res.status, text: await res.text() };
+                    }""", path)
+                    results.append((int(reply.get('status') or 0), reply.get('text') or ''))
+                return results
+            except PlaywrightError:
+                raise SocialError('network_timeout')
+            finally:
+                await context.close()
+
+
+async def read_reddit(source, max_age_hours: int = 48) -> tuple[list[dict], int, str | None]:
+    """Read configured subreddits via signed-in browser session, interleaving hot order and deduping."""
+    paths = reddit_paths(source.config_json or {})
+    replies = await capture_reddit(paths)
+    parsed_lists, statuses, http_failed, failed = [], [], 0, 0
+    for status, body in replies:
+        statuses.append(status)
+        if status in (401, 403):
+            raise SocialError('auth_required')
+        if status != 200:
+            http_failed += 1
+            failed += 1
+            parsed_lists.append([])
+            continue
+        try:
+            rows = parse_reddit_listing(body)
+        except ValueError:
+            http_failed += 1
+            failed += 1
+            parsed_lists.append([])
+            continue
+        if not rows:
+            failed += 1
+        parsed_lists.append(rows)
+    if http_failed == len(paths):
+        raise SocialError('rate_limited' if 429 in statuses else 'source_unavailable')
+    total_parsed = sum(len(rows) for rows in parsed_lists)
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    seen, recent = set(), []
+    for row in zip_longest(*parsed_lists):
+        for item in row:
+            if item and item.get('published_at') and item['published_at'] >= cutoff and item['external_id'] not in seen:
+                seen.add(item['external_id'])
+                recent.append(item)
+    return recent, total_parsed, 'some_feeds_failed' if failed and total_parsed else None
+
+
 # Per source: pages to open, API responses to keep (URL or GraphQL operation name), login redirect,
 # scroll steps, and whether to parse the rendered HTML instead of API responses.
 def _browser(urls, markers, parse, login=None, scrolls=4, html=False):
@@ -392,6 +608,8 @@ async def read_instagram_accounts(source, max_age_hours):
 
 async def read_browser(source, max_age_hours=168):
     """Returns (rows, parsed_count, warning)."""
+    if source.platform == 'reddit':
+        return await read_reddit(source, max_age_hours)
     if source.id == 'instagram_accounts':
         return await read_instagram_accounts(source, max_age_hours)
     spec = BROWSER_SOURCES[source.id]

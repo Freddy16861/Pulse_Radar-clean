@@ -52,7 +52,7 @@ const toText = (platform: string, config: FeedConfig) => platform === 'youtube'
   ? (config.channels || []).map(c => `${c.id} ${c.name}`.trim() + tierTag(c)).join('\n')
   : platform === 'reddit'
     ? (config.subreddits || []).map(r => r.name).join('\n')
-    : platform === 'instagram_accounts'
+    : platform === 'instagram_accounts' || platform === 'x_accounts'
       ? (config.accounts || []).map(a => a.name + tierTag(a)).join('\n')
       : (config.feeds || []).map(f => `${f.url} ${f.name}`.trim() + tierTag(f)).join('\n')
 
@@ -75,7 +75,7 @@ function parse(platform: string, text: string): FeedConfig | string {
       if (!/^[A-Za-z0-9_]{2,21}$/.test(name)) return t('feed.err.sub', { line })
       subreddits.push({ name })
     }
-    if (subreddits.length > 10) return t('feed.err.maxSubs')
+    if (subreddits.length > 24) return t('feed.err.maxSubs')
     return { subreddits }
   }
   if (platform === 'instagram_accounts') {
@@ -87,6 +87,17 @@ function parse(platform: string, text: string): FeedConfig | string {
       accounts.push({ name: name.toLowerCase(), tier })
     }
     if (accounts.length > 10) return t('feed.err.maxAccounts')
+    return { accounts }
+  }
+  if (platform === 'x_accounts') {
+    const accounts = []
+    for (const raw of lines) {
+      const [line, tier] = splitTier(raw)
+      const name = line.replace(/^(https?:\/\/(www\.)?(x|twitter)\.com)?\/?@?/i, '').replace(/\/.*$/, '')
+      if (!/^[A-Za-z0-9_]{1,15}$/.test(name)) return t('feed.err.account', { line })
+      accounts.push({ name, tier })
+    }
+    if (accounts.length > 20) return t('feed.err.maxXAccounts')
     return { accounts }
   }
   const feeds = []
@@ -124,8 +135,8 @@ export function SourceFeeds({ platform, config, busy, onSave, onPreview, opml }:
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(() => toText(platform, config))
   const [error, setError] = useState('')
-  const count = platform === 'youtube' ? config.channels?.length || 0 : platform === 'reddit' ? config.subreddits?.length || 0 : platform === 'instagram_accounts' ? config.accounts?.length || 0 : config.feeds?.length || 0
-  const kind = platform === 'youtube' || platform === 'reddit' || platform === 'instagram_accounts' ? platform : 'rss'
+  const count = platform === 'youtube' ? config.channels?.length || 0 : platform === 'reddit' ? config.subreddits?.length || 0 : platform === 'instagram_accounts' || platform === 'x_accounts' ? config.accounts?.length || 0 : config.feeds?.length || 0
+  const kind = platform === 'youtube' || platform === 'reddit' || platform === 'instagram_accounts' || platform === 'x_accounts' ? platform : 'rss'
   if (!open) return <button className="text-button feed-toggle" onClick={() => { setText(toText(platform, config)); setOpen(true) }}>{t(`feed.toggle.${kind}`, { n: count })}</button>
   return <div className="feed-editor">
     <label htmlFor={`feeds-${platform}`}>{t(`feed.label.${kind}`)}{platform !== 'reddit' && t('feed.tierHint')}</label>

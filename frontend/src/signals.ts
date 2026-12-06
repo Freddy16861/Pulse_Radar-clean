@@ -20,6 +20,7 @@ export function metricText(signal: SignalInfo): string[] {
     v2ex: [[has('replies'), k('replies', m.replies)]],
     zhihu: [[has('heat'), k('heat', compact(m.heat))], [has('answers'), k('answers', m.answers)]],
     youtube: [[has('views'), k('plays', compact(m.views))]],
+    reddit: [[has('points'), k('points', compact(m.points))], [has('comments'), k('comments', compact(m.comments))]],
     x: [[has('posts'), k('posts', compact(m.posts))], [has('tweets'), k('posts', compact(m.tweets))]],
     instagram: [[has('play_count'), k('plays', compact(m.play_count))], [has('like_count'), k('likes', compact(m.like_count))], [has('comment_count'), k('comments', compact(m.comment_count))]],
     facebook: [[has('reactions'), k('likes', compact(m.reactions))], [has('comments'), k('comments', compact(m.comments))], [has('shares'), k('shares', compact(m.shares))]],

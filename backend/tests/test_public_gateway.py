@@ -11,12 +11,12 @@ def public_client():
 
 
 @pytest.mark.parametrize('method', ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
-@pytest.mark.parametrize('path', ['/api/scans', '/api/translate', '/api/backup', '/api/events/one/feedback'])
+@pytest.mark.parametrize('path', ['/api/scans', '/api/translate', '/api/backup', '/api/events/one/feedback', '/api/topics', '/api/topics/one/verdict'])
 def test_mutations_never_reach_backend(public_client, method, path):
     assert public_client.request(method, path, headers={'Host': 'localhost', 'X-HTTP-Method-Override': 'GET'}).status_code == 403
 
 
-@pytest.mark.parametrize('path', ['/api/tasks', '/api/sources', '/api/profiles', '/api/diagnostics', '/docs', '/openapi.json', '/assets/../../config/app.yaml', '/api/events/one/cluster'])
+@pytest.mark.parametrize('path', ['/api/tasks', '/api/sources', '/api/profiles', '/api/diagnostics', '/docs', '/openapi.json', '/assets/../../config/app.yaml', '/api/events/one/cluster', '/api/topics/one/verdict'])
 def test_private_paths_blocked(public_client, path):
     assert public_client.get(path).status_code == 404
 

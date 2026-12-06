@@ -10,7 +10,7 @@ from .settings import CONFIG
 
 router = APIRouter()
 
-FEED_PLATFORMS = ('rss', 'youtube', 'reddit', 'web')
+FEED_PLATFORMS = ('rss', 'youtube', 'web')
 
 def feed_health(s, source):
     """Each configured feed of a feed source with its update rhythm (cadence.py): ok, stale (可能断更) or unknown."""
@@ -124,10 +124,10 @@ class SourcePatch(BaseModel):
     min_interval_minutes: int | None = Field(default=None, ge=30, le=1440)
     channels: list[Channel] | None = Field(default=None, max_length=50)
     feeds: list[Feed] | None = Field(default=None, max_length=50)
-    # Combined into one r/a+b+c feed; a long mix lets the biggest subreddits crowd out the rest.
-    subreddits: list[Subreddit] | None = Field(default=None, max_length=10)
-    # Each account is one page load in the shared headless browser (~15 s).
-    accounts: list[InstagramAccount] | None = Field(default=None, max_length=10)
+    # Combined six to an r/a+b+c listing; a long mix lets the biggest subreddits crowd out the rest.
+    subreddits: list[Subreddit] | None = Field(default=None, max_length=24)
+    # Instagram: each account is one page load in the shared headless browser (~15 s), so at most 10. X: two API calls each, at most 20.
+    accounts: list[InstagramAccount] | None = Field(default=None, max_length=20)
     lists: list[WebList] | None = Field(default=None, max_length=20)
 
 def public_feed_url(url):
@@ -184,9 +184,11 @@ def source_patch(source_id: str, data: SourcePatch):
                 raise HTTPException(400, 'lists_not_supported')
             source.config_json = {**source.config_json, 'lists': [web_list_config(entry) for entry in data.lists]}
         if data.accounts is not None:
-            if source.id != 'instagram_accounts':
+            if source.id not in ('instagram_accounts', 'x_accounts'):
                 raise HTTPException(400, 'accounts_not_supported')
-            source.config_json = {**source.config_json, 'accounts': [{'name': a.name.lower(), 'tier': a.tier or 'T1'} for a in data.accounts]}
+            if source.id == 'instagram_accounts' and len(data.accounts) > 10:
+                raise HTTPException(422, 'too_many_accounts')
+            source.config_json = {**source.config_json, 'accounts': [{'name': a.name if source.id == 'x_accounts' else a.name.lower(), 'tier': a.tier or 'T1'} for a in data.accounts]}
         for key, value in data.model_dump(exclude_none=True, include={'enabled', 'min_interval_minutes', 'tier'}).items():
             setattr(source, key, value)
         return asdict(source)

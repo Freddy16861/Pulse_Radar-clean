@@ -5,6 +5,7 @@ APIs fetched directly, RSS/Atom feeds, and signed-in social platforms (see socia
 as empty success.
 """
 import asyncio
+import functools
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -157,6 +158,50 @@ def parse_board(source_id: str, text: str) -> list[Item]:
         raise ValueError('unknown_adapter')
     return items
 
+def parse_github_trending_html(text: str) -> list[Item]:
+    """Direct HTML parser for https://github.com/trending (avoids Jina Reader 403)."""
+    soup = BeautifulSoup(text, 'html.parser')
+    items = []
+    for row in soup.select('article.Box-row'):
+        link = row.select_one('h2 a[href]')
+        if link is None:
+            continue
+        href = (link.get('href') or '').strip()
+        parts = [p for p in href.split('/') if p]
+        if len(parts) != 2:
+            continue
+        external_id = '/'.join(parts)
+        url = canonical_url(f'https://github.com/{external_id}')
+        title = re.sub(r'\s+', ' ', link.get_text(' ', strip=True)).strip() or external_id
+        desc = row.select_one('p')
+        lang = row.select_one('[itemprop="programmingLanguage"]')
+        metrics = {}
+        stars = row.select_one('a[href$="/stargazers"]')
+        forks = row.select_one('a[href$="/forks"]')
+        today = row.select_one('span.d-inline-block.float-sm-right')
+        if stars:
+            m = re.search(r'([\d,]+)', stars.get_text())
+            if m:
+                metrics['stars'] = number(m.group(1))
+        if forks:
+            m = re.search(r'([\d,]+)', forks.get_text())
+            if m:
+                metrics['forks'] = number(m.group(1))
+        if today:
+            m = re.search(r'([\d,]+)\s+stars?\s+today', today.get_text(), re.I)
+            if m:
+                metrics['stars_today'] = number(m.group(1))
+        items.append(Item(
+            external_id=external_id,
+            url=url,
+            title=html.unescape(title),
+            rank=len(items) + 1,
+            metrics=metrics,
+            summary=clean_text(desc.get_text(' ', strip=True)) if desc else None,
+            byline=lang.get_text(' ', strip=True) or None if lang else None,
+        ))
+    return items
+
 def article_excerpt(markdown: str, limit: int = 400) -> str | None:
     """Leading prose paragraphs of a Jina-rendered page, skipping navigation, headings and link lists."""
     body = markdown.split('Markdown Content:', 1)[-1]
@@ -297,6 +342,33 @@ def bili_rows(data) -> list[dict]:
                  summary=clean_text(v.get('desc')), byline=' · '.join(filter(None, [v.get('owner', {}).get('name'), v.get('tname')])) or None)
             for v in data['data']['list']]
 
+_WBI_MIXIN_TAB = (
+    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
+    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
+    37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 52, 59, 25, 46,
+    30, 60, 51, 34, 4, 21, 56, 16, 6, 22, 57, 11, 44, 20, 36, 54,
+)
+
+def wbi_sign(params: dict, img_key: str, sub_key: str, now_ts: int | None = None) -> dict:
+    """Sign query parameters with Bilibili's WBI img/sub keys (anonymous public API)."""
+    orig = img_key + sub_key
+    mixin = functools.reduce(lambda s, i: s + orig[i], _WBI_MIXIN_TAB, '')[:32]
+    signed = {k: v for k, v in params.items()}
+    signed['wts'] = int(time.time()) if now_ts is None else int(now_ts)
+    query = urlencode(sorted((k, re.sub(r"[!'()*]", '', str(v))) for k, v in signed.items()))
+    signed['w_rid'] = hashlib.md5((query + mixin).encode('utf-8')).hexdigest()
+    return signed
+
+async def fetch_bili_wbi_ranking(client, rid: int = 36) -> list[Item]:
+    nav = (await get(client, 'https://api.bilibili.com/x/web-interface/nav', headers={'Referer': 'https://www.bilibili.com/'})).json()
+    wbi = (nav.get('data') or {}).get('wbi_img') or {}
+    img_key = wbi['img_url'].rsplit('/', 1)[-1].split('.', 1)[0]
+    sub_key = wbi['sub_url'].rsplit('/', 1)[-1].split('.', 1)[0]
+    params = wbi_sign({'rid': rid, 'type': 'all'}, img_key, sub_key)
+    resp = checked(await client.get('https://api.bilibili.com/x/web-interface/ranking/v2', params=params,
+                                    headers={'Referer': 'https://www.bilibili.com/v/popular/rank/knowledge'}))
+    return [Item(rank=i + 1, **row) for i, row in enumerate(bili_rows(resp.json()))]
+
 def parse_json(source_id: str, data) -> list[Item]:
     """Raises KeyError/TypeError/ValueError on an unexpected shape (reported as parse_failed)."""
     if source_id == 'bilibili_popular':
@@ -334,6 +406,14 @@ def parse_json(source_id: str, data) -> list[Item]:
                               metrics={k: model[k] for k in ('likes', 'downloads', 'trendingScore') if k in model}, published_at=feed_time(model.get('createdAt')),
                               byline=' · '.join(filter(None, [model.get('pipeline_tag'), size_label])) or None))
         return items
+    if source_id == 'hf_papers':
+        # Daily papers lists the last few days' picks; the community's upvotes rank them.
+        rows = sorted(data, key=lambda row: int(row['paper'].get('upvotes') or 0), reverse=True)[:30]
+        return [Item(external_id=row['paper']['id'], url=f"https://huggingface.co/papers/{row['paper']['id']}", title=(row.get('title') or row['paper']['title']).strip(),
+                     rank=i + 1, metrics={'upvotes': int(row['paper'].get('upvotes') or 0), 'comments': int(row.get('numComments') or 0)},
+                     published_at=feed_time(row['paper'].get('submittedOnDailyAt') or row.get('publishedAt')),
+                     summary=clean_text(row['paper'].get('summary') or row.get('summary')), byline='HF 每日论文')
+                for i, row in enumerate(rows)]
     if source_id == 'v2ex_hot':
         return [Item(external_id=str(t['id']), url=canonical_url(t['url']), title=t['title'].strip(), rank=i+1,
                      metrics={'replies': t['replies']}, published_at=epoch_iso(t.get('created')),
@@ -523,13 +603,13 @@ class UpstreamError(Exception):
         self.code = code
         super().__init__(code)
 
-ADAPTERS = {'hackernews': 'jina', 'github': 'jina', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'feed', 'web': 'feed',
+ADAPTERS = {'hackernews': 'jina', 'github': 'html', 'huggingface': 'json', 'bilibili': 'json', 'v2ex': 'json', 'zhihu': 'json', 'youtube': 'feed', 'rss': 'feed', 'reddit': 'browser', 'web': 'feed',
             'x': 'xapi', 'instagram': 'browser', 'facebook': 'browser', 'tiktok': 'browser',
             'weibo': 'browser', 'douyin': 'json', 'toutiao': 'json', 'baidu': 'json', 'juejin': 'json'}
-# Per-source exceptions: Bilibili rankings need a real browser (direct calls get risk code -352).
-SOURCE_ADAPTERS = {'bilibili_rank': 'browser'}
+# Per-source exceptions: Bilibili rankings use WBI-signed public JSON (no headless browser needed).
+SOURCE_ADAPTERS = {'bilibili_rank': 'bili_wbi'}
 JSON_HEADERS = {'douyin_hot': {'Referer': 'https://www.douyin.com/'}}
-PARSER_VERSIONS = {'jina': PARSER_VERSION, 'json': 'json-api-v1', 'feed': 'feed-v1', 'xapi': 'twitter-cli-v1', 'browser': 'headless-chrome-v1'}
+PARSER_VERSIONS = {'jina': PARSER_VERSION, 'html': 'html-v1', 'json': 'json-api-v1', 'bili_wbi': 'bili-wbi-v1', 'feed': 'feed-v1', 'xapi': 'twitter-cli-v1', 'browser': 'headless-chrome-v1'}
 REDDIT_GAP_SECONDS = 61  # Anonymous Reddit feeds allow one request per minute (x-ratelimit-reset), then 429.
 BROWSER_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 PulseRadar/0.1'}
 
@@ -689,6 +769,13 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
                 # retrieval time. Do not treat it as evidence of cache freshness.
                 items = parse_board(source.id, response.text)
                 raw_count = len(items)
+            elif adapter == 'html':
+                response = await get(client, source.url)
+                items = parse_github_trending_html(response.text) if source.id == 'github_trending' else parse_board(source.id, response.text)
+                raw_count = len(items)
+            elif adapter == 'bili_wbi':
+                items = await fetch_bili_wbi_ranking(client, rid=36)
+                raw_count = len(items)
             elif adapter == 'json':
                 items = parse_json(source.id, (await get(client, source.url, JSON_HEADERS.get(source.id))).json())
                 raw_count = len(items)
@@ -699,13 +786,13 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
                     warning = 'some_feeds_failed'
             elif adapter in ('xapi', 'browser'):
                 if adapter == 'xapi':
-                    rows = await social.read_x(source)
+                    rows, warning = await social.read_x(source, max_age_hours)
                     raw_count = len(rows)
                 else:
                     rows, raw_count, warning = await social.read_browser(source, max_age_hours)
                 items = [Item(rank=i + 1, **{**row, 'url': canonical_url(row['url'])}) for i, row in enumerate(rows)]
-                if source.id == 'instagram_accounts':
-                    accounts = {'@' + a['name'].lower(): feed_tier(a, getattr(source, 'tier', None) or 'T2') for a in (source.config_json or {}).get('accounts', [])}
+                if source.id in ('instagram_accounts', 'x_accounts'):
+                    accounts = {'@' + a['name'].lstrip('@').lower(): feed_tier(a, getattr(source, 'tier', None) or 'T2') for a in (source.config_json or {}).get('accounts', [])}
                     for item in items:
                         item.tier = accounts.get((item.byline or '').lower())
             else:
@@ -725,6 +812,8 @@ async def fetch(source, limit=30, max_age_hours=48, validators=None) -> Batch:
     except (ValueError, KeyError, TypeError, ElementTree.ParseError):
         error = 'parse_failed'
     status = 'failed' if error else 'partial' if warning else 'success'
+    # A source that merges many feeds or accounts may keep more than the per-source default (config_json.max_items).
+    limit = int((getattr(source, 'config_json', None) or {}).get('max_items') or limit)
     return Batch(source.id, source.board, stamp, items[:limit] if not error else [], status, error, raw_count, PARSER_VERSIONS.get(adapter, PARSER_VERSION), round((time.monotonic()-start)*1000), None, warning,
                  validators=read.validators if read and not error else {}, unchanged=read.unchanged if read else 0)
 

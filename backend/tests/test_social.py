@@ -160,3 +160,108 @@ async def test_duplicate_x_trend_does_not_fail_scan(monkeypatch):
         signals = s.scalars(select(Signal).where(Signal.platform == 'x')).all()
         assert sorted(signal.title for signal in signals) == ['Cowboys', 'Dak Prescott']
         assert len(s.scalars(select(Snapshot).where(Snapshot.source_id == 'x_trends')).all()) == 2
+
+
+async def test_reddit_browser_listing_handles_partial_failure_and_window(monkeypatch):
+    from datetime import datetime, timezone
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    payload = json.dumps({'kind': 'Listing', 'data': {'children': [
+        {'kind': 't3', 'data': {'name': 't3_promoted', 'title': 'Ad', 'permalink': '/r/LocalLLaMA/comments/ad/', 'promoted': True, 'created_utc': now_ts}},
+        {'kind': 't3', 'data': {'name': 't3_fresh', 'title': 'Fresh &amp; New', 'permalink': '/r/LocalLLaMA/comments/fresh/',
+                                'url_overridden_by_dest': 'https://example.com/paper', 'is_self': False,
+                                'subreddit_name_prefixed': 'r/LocalLLaMA', 'author': 'researcher', 'score': 88, 'num_comments': 12, 'created_utc': now_ts - 300}},
+        {'kind': 't3', 'data': {'name': 't3_old', 'title': 'Old Post', 'permalink': '/r/LocalLLaMA/comments/old/',
+                                'is_self': True, 'selftext': 'Old body', 'subreddit': 'LocalLLaMA', 'author': '[deleted]',
+                                'score': 5, 'num_comments': 1, 'created_utc': now_ts - 10 * 86400}},
+    ]}})
+    rows = social.parse_reddit_listing(payload)
+    assert [r['external_id'] for r in rows] == ['t3_fresh', 't3_old']
+    assert rows[0]['title'] == 'Fresh & New' and rows[0]['byline'] == 'r/LocalLLaMA · u/researcher'
+    assert rows[1]['byline'] == 'r/LocalLLaMA' and rows[1]['summary'] == 'Old body'
+
+    async def partial(paths):
+        return [(200, payload), (500, '')]
+    monkeypatch.setattr(social, 'capture_reddit', partial)
+    src = source('reddit_hot', 'reddit', {'subreddits': [{'name': 'popular'}, {'name': 'LocalLLaMA'}]})
+    batch = await fetch(src, 30, 48)
+    assert batch.status == 'partial' and batch.warning == 'some_feeds_failed'
+    assert [i.external_id for i in batch.items] == ['t3_fresh'] and batch.raw_count == 2
+
+    batch_empty = await fetch(src, 30, 0)
+    assert batch_empty.items == [] and batch_empty.raw_count == 2 and batch_empty.error_code is None
+    assert (await fetch(source('reddit_hot', 'reddit', {'subreddits': []}))).error_code == 'no_feeds_configured'
+
+async def test_x_accounts_keep_own_recent_posts_and_tier_each_account(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from twitter_cli import client as tc
+    from twitter_cli.exceptions import NotFoundError
+    from twitter_cli.models import Author, Metrics, Tweet
+    monkeypatch.setenv('TWITTER_AUTH_TOKEN', 'test-token')
+    monkeypatch.setenv('TWITTER_CT0', 'test-ct0')
+    monkeypatch.setattr(social, '_x_user_ids', {})
+    stamp = lambda hours: (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime('%a %b %d %H:%M:%S +0000 %Y')
+    def tweet(id, text, who='Tesla', hours=1, likes=10, retweet=False, quoted=None):
+        return Tweet(id=id, text=text, author=Author(id='1', name=who, screen_name=who), metrics=Metrics(likes=likes, views=likes * 50),
+                     created_at=stamp(hours), is_retweet=retweet, quoted_tweet=quoted)
+    timelines = {'u1': [tweet('1', 'FSD v15 rolls out with end-to-end reasoning https://t.co/abc', likes=500),
+                        tweet('2', 'Someone else said this', who='fan', retweet=True),  # a retweet is not the account's own post
+                        tweet('3', 'ok'),  # too short to be news
+                        tweet('4', 'True', likes=900, quoted=tweet('9', 'Optimus folds laundry at 2x speed', who='Tesla_Optimus')),
+                        tweet('5', 'An old announcement from last month', hours=24 * 30)]}
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        def resolve_user_id(self, name):
+            if name == 'gone':
+                raise NotFoundError('User @gone not found')
+            return 'u1'
+        def fetch_user_tweets(self, uid, count=20):
+            return timelines[uid]
+    monkeypatch.setattr(tc, 'TwitterClient', FakeClient)
+    src = source('x_accounts', 'x', {'accounts': [{'name': 'Tesla', 'tier': 'T1'}, {'name': 'gone'}]})
+    src.tier = 'T2'
+    batch = await fetch(src, 30, 48)
+    assert batch.status == 'partial' and batch.warning == 'some_accounts_failed'
+    assert [i.external_id for i in batch.items] == ['tweet:4', 'tweet:1']  # most liked first
+    quote, own = batch.items
+    assert quote.title == 'True：Optimus folds laundry at 2x speed' and quote.url == 'https://x.com/Tesla/status/4'
+    assert own.title == 'FSD v15 rolls out with end-to-end reasoning' and own.metrics == {'likes': 500, 'views': 25000}
+    assert own.tier == 'T1' and own.byline == '@Tesla'
+    monkeypatch.setattr(FakeClient, 'resolve_user_id', lambda self, name: (_ for _ in ()).throw(NotFoundError('x')))
+    monkeypatch.setattr(social, '_x_user_ids', {})
+    assert (await fetch(src, 30, 48)).error_code == 'source_unavailable'
+    assert (await fetch(source('x_accounts', 'x', {'accounts': []}))).error_code == 'no_feeds_configured'
+    # A 429 stops the round: what was read is kept and nothing more is asked; a 429 before anything is read is rate_limited.
+    from twitter_cli.exceptions import TwitterAPIError
+    asked = []
+    def limited(self, name):
+        asked.append(name)
+        if name != 'Tesla':
+            raise TwitterAPIError(429, 'Rate limit exceeded')
+        return 'u1'
+    monkeypatch.setattr(FakeClient, 'resolve_user_id', limited)
+    monkeypatch.setattr(social, '_x_user_ids', {})
+    three = source('x_accounts', 'x', {'accounts': [{'name': 'Tesla'}, {'name': 'SpaceX'}, {'name': 'nvidia'}]})
+    batch = await fetch(three, 30, 48)
+    assert asked == ['Tesla', 'SpaceX'] and len(batch.items) == 2 and batch.warning == 'some_accounts_failed'
+    monkeypatch.setattr(social, '_x_user_ids', {})
+    assert (await fetch(source('x_accounts', 'x', {'accounts': [{'name': 'SpaceX'}]}), 30, 48)).error_code == 'rate_limited'
+
+def test_reddit_paths_group_six_subreddits_per_listing():
+    names = [{'name': 'popular'}] + [{'name': f'sub{i}'} for i in range(8)]
+    assert social.reddit_paths({'subreddits': names}) == ['/r/popular.json?limit=50&raw_json=1',
+                                                          '/r/sub0+sub1+sub2+sub3+sub4+sub5/.json?limit=50&raw_json=1',
+                                                          '/r/sub6+sub7/.json?limit=50&raw_json=1']
+
+def test_x_accounts_are_seeded_and_editable(client):
+    from app.db import Session
+    from app.models import Source
+    with Session() as s:
+        assert 'elonmusk' in [a['name'] for a in s.get(Source, 'x_accounts').config_json['accounts']]
+        assert s.get(Source, 'reddit_tech').config_json['max_items'] == 80
+    saved = client.patch('/api/sources/x_accounts', json={'accounts': [{'name': 'Tesla'}, {'name': 'karpathy', 'tier': 'T2'}]})
+    # X screen names keep their case (links use them as written); the per-account cap is 20 here, 10 on Instagram.
+    assert saved.status_code == 200 and saved.json()['config_json']['accounts'] == [{'name': 'Tesla', 'tier': 'T1'}, {'name': 'karpathy', 'tier': 'T2'}]
+    assert saved.json()['config_json']['per_account'] == 6
+    assert client.patch('/api/sources/x_accounts', json={'accounts': [{'name': f'a{i}'} for i in range(20)]}).status_code == 200
+    assert client.patch('/api/sources/x_accounts', json={'accounts': [{'name': f'a{i}'} for i in range(21)]}).status_code == 422

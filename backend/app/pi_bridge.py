@@ -31,17 +31,28 @@ def runtime_command():
     if backend() == 'agy':
         from . import agy_bridge
         return agy_bridge.runtime_command()
+    if backend() == 'codex':
+        from . import codex_bridge
+        return codex_bridge.runtime_command()
     return pi_runtime_command()
 
 async def run(prompt, on_event, cancelled, tools=True):
     if backend() == 'agy':
         from . import agy_bridge
         return await agy_bridge.run(prompt, on_event, cancelled, tools)
+    if backend() == 'codex':
+        from . import codex_bridge
+        return await codex_bridge.run(prompt, on_event, cancelled, tools)
     return await run_pi(prompt, on_event, cancelled, tools)
 
 def parallel_batches():
-    """How many digest batches may run side by side: Pi always one, agy as configured."""
-    return max(1, int(CONFIG.get('ai', {}).get('agy_parallel_batches', 1))) if backend() == 'agy' else 1
+    """How many digest batches may run side by side: Pi always one, agy/codex as configured."""
+    ai = CONFIG.get('ai', {})
+    if backend() == 'agy':
+        return max(1, int(ai.get('agy_parallel_batches', 1)))
+    if backend() == 'codex':
+        return max(1, int(ai.get('codex_parallel_batches', 1)))
+    return 1
 
 def pi_runtime_command():
     configured = os.environ.get('PULSERADAR_PI_ENTRY')

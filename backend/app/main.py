@@ -94,7 +94,13 @@ def diagnostics():
         pi_status = exc.code
     from .scheduler import read_ledger
     ai = CONFIG.get('ai', {})
-    model = ai.get('agy_model') if backend() == 'agy' else 'Pi 默认模型'
+    b = backend()
+    if b == 'agy':
+        model = ai.get('agy_model')
+    elif b == 'codex':
+        model = ai.get('codex_model', 'gpt-6-luna')
+    else:
+        model = 'Pi 默认模型'
     return {'pi': {'status': pi_status, 'backend': backend(), 'model': model, 'automatic_research': False, 'tools':['pulseradar_read']}, 'reader': 'Jina Reader (Agent Reach)', 'scheduler_enabled': CONFIG['scheduler']['enabled'], 'daily_scans':CONFIG['scheduler']['daily_scans'], 'scheduler_state':read_ledger(), 'sources': routes_sources.sources(), 'note': '渠道 doctor 健康不等于榜单采集成功；请查看每个来源最后一次实际扫描。'}
 
 class ProfileInput(BaseModel):

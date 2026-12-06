@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': 'The source is temporarily unreachable', 'err.source_layout_changed': 'The source page layout has changed', 'err.rate_limited': 'The source limited the request rate',
   'err.network_timeout': 'Network request timed out', 'err.pi_unavailable': 'Pi is not connected yet', 'err.agy_unavailable': 'Antigravity CLI (agy) not found',
   'err.agy_not_logged_in': 'Antigravity CLI is not signed in; run agy in a terminal to sign in', 'err.agy_crashed': 'Antigravity CLI exited unexpectedly',
+  'err.codex_unavailable': 'Codex CLI (codex) not found', 'err.codex_not_logged_in': 'Codex CLI is not signed in; run codex login in a terminal to sign in', 'err.codex_crashed': 'Codex CLI exited unexpectedly',
   'err.tool_not_blocked': 'The model called an unauthorized tool and was stopped', 'err.model_error': 'Model run failed', 'err.invalid_schema': 'AI output failed validation',
   'err.insufficient_evidence': 'Insufficient evidence', 'err.source_cooldown': 'Every source was just scanned and is still within its interval (once every 1–2 hours per source). Try again later',
   'err.nothing_to_digest': 'No new content to process', 'err.nothing_to_brief': 'Nothing to summarize yet; run a scan and AI processing first',

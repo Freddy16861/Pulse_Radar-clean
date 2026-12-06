@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': '소스에 일시적으로 접근할 수 없습니다', 'err.source_layout_changed': '소스 페이지 구조가 바뀌었습니다', 'err.rate_limited': '소스가 요청 빈도를 제한했습니다',
   'err.network_timeout': '네트워크 요청 시간이 초과되었습니다', 'err.pi_unavailable': 'Pi가 아직 연결되지 않았습니다', 'err.agy_unavailable': 'Antigravity CLI(agy)를 찾을 수 없습니다',
   'err.agy_not_logged_in': 'Antigravity CLI에 로그인되어 있지 않습니다. 터미널에서 agy를 실행해 로그인하세요', 'err.agy_crashed': 'Antigravity CLI가 예기치 않게 종료되었습니다',
+  'err.codex_unavailable': 'Codex CLI(codex)를 찾을 수 없습니다', 'err.codex_not_logged_in': 'Codex CLI에 로그인되어 있지 않습니다. 터미널에서 codex login을 실행해 로그인하세요', 'err.codex_crashed': 'Codex CLI가 예기치 않게 종료되었습니다',
   'err.tool_not_blocked': '모델이 허용되지 않은 도구를 호출해 중단했습니다', 'err.model_error': '모델 실행에 실패했습니다', 'err.invalid_schema': 'AI 출력이 검증을 통과하지 못했습니다',
   'err.insufficient_evidence': '근거가 부족합니다', 'err.source_cooldown': '모든 소스를 방금 스캔해 아직 간격 안에 있습니다(소스당 1~2시간에 한 번). 잠시 후 다시 스캔하세요',
   'err.nothing_to_digest': '처리할 새 콘텐츠가 없습니다', 'err.nothing_to_brief': '정리할 콘텐츠가 아직 없습니다. 먼저 스캔과 AI 가공을 완료하세요',

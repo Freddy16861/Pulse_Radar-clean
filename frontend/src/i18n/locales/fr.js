@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': 'La source est momentanément inaccessible', 'err.source_layout_changed': 'La structure de la page de la source a changé', 'err.rate_limited': 'La source a limité la fréquence des requêtes',
   'err.network_timeout': 'La requête réseau a expiré', 'err.pi_unavailable': 'Pi n’est pas encore connecté', 'err.agy_unavailable': 'Antigravity CLI (agy) introuvable',
   'err.agy_not_logged_in': 'Antigravity CLI n’est pas connecté ; lancez agy dans un terminal pour vous connecter', 'err.agy_crashed': 'Antigravity CLI s’est arrêté de façon inattendue',
+  'err.codex_unavailable': 'Codex CLI (codex) introuvable', 'err.codex_not_logged_in': 'Codex CLI n’est pas connecté ; lancez codex login dans un terminal pour vous connecter', 'err.codex_crashed': 'Codex CLI s’est arrêté de façon inattendue',
   'err.tool_not_blocked': 'Le modèle a appelé un outil non autorisé et a été arrêté', 'err.model_error': 'L’exécution du modèle a échoué', 'err.invalid_schema': 'La sortie de l’IA n’a pas passé la validation',
   'err.insufficient_evidence': 'Preuves insuffisantes', 'err.source_cooldown': 'Toutes les sources viennent d’être analysées et sont encore dans l’intervalle (une fois toutes les 1 à 2 heures par source). Réessayez plus tard',
   'err.nothing_to_digest': 'Aucun nouveau contenu à traiter', 'err.nothing_to_brief': 'Rien à résumer pour l’instant ; lancez d’abord une analyse et le traitement par IA',

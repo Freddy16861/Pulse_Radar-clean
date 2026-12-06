@@ -1,3 +1,3 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\public-tunnel.ps1" -Action Stop
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stop-public.ps1"
 if errorlevel 1 pause

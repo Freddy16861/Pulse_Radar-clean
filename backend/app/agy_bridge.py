@@ -26,8 +26,10 @@ RESEARCH_LOCK = asyncio.Lock()  # one research workspace: its read log belongs t
 
 def executable():
     configured = os.environ.get('PULSERADAR_AGY')
-    local = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData/Local')) / 'antigravity'
-    for candidate in (configured, shutil.which('agy'), local / 'staging/agy.exe', local / 'bin/agy.exe'):
+    local = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData/Local'))
+    for candidate in (configured, shutil.which('agy'), local / 'agy/bin/agy.exe',
+                      local / 'antigravity/staging/agy.exe', local / 'antigravity/bin/agy.exe',
+                      ROOT / '.local-server/tools/agy.exe'):
         if candidate and Path(candidate).is_file():
             return str(candidate)
     return None

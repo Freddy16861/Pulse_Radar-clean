@@ -7,6 +7,7 @@ $tokenFile = Join-Path $runtime 'tunnel-token.txt'
 $cloudflared = Join-Path $runtime 'tools\cloudflared.exe'
 
 function Get-Owned($record) {
+    if (-not $record.id -or -not $record.ticks -or -not $record.commandLine) { return $null }
     $process = Get-Process -Id $record.id -ErrorAction SilentlyContinue
     if ($process -and $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $record.ticks) {
         $native = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $record.id)
@@ -16,7 +17,12 @@ function Get-Owned($record) {
 }
 
 $records = @()
-if (Test-Path -LiteralPath $stateFile) { $records = @(Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json) }
+if (Test-Path -LiteralPath $stateFile) {
+    $loaded = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+    foreach ($entry in $loaded) {
+        if ($entry.id -and $entry.name -and $entry.ticks -and $entry.commandLine) { $records += $entry }
+    }
+}
 if ($Action -eq 'Status') {
     foreach ($record in $records) { Write-Output ($record.name + ': ' + [bool](Get-Owned $record)) }
     exit

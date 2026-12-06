@@ -8,7 +8,9 @@
 
 ## 启动和停止
 
-双击 `start-public.bat` 启动本机服务、只读网关和隧道。双击 `stop-public.bat` 只停止网关与隧道，本机管理服务继续运行。
+双击 `start-public.bat` 启动本机服务、只读网关和隧道。双击 `stop-public.bat` 停止公网访问及其守护任务。
+
+运行 `scripts/install-public-startup.ps1` 可注册当前用户的 Windows 计划任务 `PulseRadar-Public`（不覆盖同名任务）。任务在用户登录时启动，独立于 Codex、Antigravity 和浏览器，每 20 秒检查并恢复服务进程；已安装时，`start-public.bat` 启动此任务。任务以普通用户身份运行，不保存账号密码。退出编辑器不影响服务；关机、注销或休眠仍会中断访问。`stop-public.bat` 会停止守护任务，避免服务被立即拉起；任务仍会在下次登录时启动。
 
 隧道 Token 保存在 `.local-server/tunnel-token.txt`，此目录已被 Git 忽略。文件可首次粘贴 Cloudflare 提供的完整安装命令，启动脚本只提取 Token，**不执行文件中的命令**。不要提交或分享此文件。Token 通过 `--token-file` 提供，进程命令行和进程记录不包含 Token 值。
 

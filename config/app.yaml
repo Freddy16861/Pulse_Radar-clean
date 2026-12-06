@@ -28,11 +28,16 @@ retention:
 # Which program runs the model. agy: the official Antigravity CLI (uses your Antigravity sign-in; tools locked down by
 # backend/app/agy_hook.py). pi: the Pi coding agent with its own provider/model. The budgets under `pi:` apply to both.
 ai:
-  backend: agy
+  backend: codex
+  codex_model: gpt-6-luna
+  codex_research_model: gpt-6-luna
+  codex_reasoning_effort: low
+  codex_research_reasoning_effort: medium
+  codex_parallel_batches: 3
   agy_model: gemini-3.8-flash-low
   # Research reads sources and weighs evidence, so it gets the stronger tier.
   agy_research_model: gemini-3.8-flash-medium
-  # Digest batches run side by side on agy; on a rate limit the rest of that digest falls back to one at a time. Pi always runs one.
+  # Digest batches run side by side on agy/codex; on a rate limit the rest of that digest falls back to one at a time. Pi always runs one.
   agy_parallel_batches: 3
   # On agy, research and video ideas run in their own lane and start at once, even while a scan or digest is running.
   # On Pi everything shares one queue, one task at a time.

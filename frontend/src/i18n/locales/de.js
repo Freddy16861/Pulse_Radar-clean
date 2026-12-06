@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': 'Die Quelle ist vorübergehend nicht erreichbar', 'err.source_layout_changed': 'Der Seitenaufbau der Quelle hat sich geändert', 'err.rate_limited': 'Die Quelle hat die Anfragehäufigkeit begrenzt',
   'err.network_timeout': 'Zeitüberschreitung bei der Netzwerkanfrage', 'err.pi_unavailable': 'Pi ist noch nicht verbunden', 'err.agy_unavailable': 'Antigravity CLI (agy) nicht gefunden',
   'err.agy_not_logged_in': 'Antigravity CLI ist nicht angemeldet; führe agy in einem Terminal aus, um dich anzumelden', 'err.agy_crashed': 'Antigravity CLI wurde unerwartet beendet',
+  'err.codex_unavailable': 'Codex CLI (codex) nicht gefunden', 'err.codex_not_logged_in': 'Codex CLI ist nicht angemeldet; führe codex login in einem Terminal aus, um dich anzumelden', 'err.codex_crashed': 'Codex CLI wurde unerwartet beendet',
   'err.tool_not_blocked': 'Das Modell hat ein nicht erlaubtes Werkzeug aufgerufen und wurde gestoppt', 'err.model_error': 'Modellausführung fehlgeschlagen', 'err.invalid_schema': 'Die KI-Ausgabe hat die Prüfung nicht bestanden',
   'err.insufficient_evidence': 'Unzureichende Belege', 'err.source_cooldown': 'Alle Quellen wurden gerade gescannt und liegen noch im Intervall (pro Quelle einmal alle 1–2 Stunden). Bitte später erneut versuchen',
   'err.nothing_to_digest': 'Keine neuen Inhalte zu verarbeiten', 'err.nothing_to_brief': 'Noch nichts zum Zusammenfassen; führe zuerst einen Scan und die KI-Verarbeitung durch',

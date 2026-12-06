@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': 'ソースに一時的にアクセスできません', 'err.source_layout_changed': 'ソースのページ構造が変わりました', 'err.rate_limited': 'ソースがリクエスト頻度を制限しました',
   'err.network_timeout': 'ネットワークリクエストがタイムアウトしました', 'err.pi_unavailable': 'Pi がまだ接続されていません', 'err.agy_unavailable': 'Antigravity CLI（agy）が見つかりません',
   'err.agy_not_logged_in': 'Antigravity CLI にログインしていません。ターミナルで agy を実行してログインしてください', 'err.agy_crashed': 'Antigravity CLI が予期せず終了しました',
+  'err.codex_unavailable': 'Codex CLI（codex）が見つかりません', 'err.codex_not_logged_in': 'Codex CLI にログインしていません。ターミナルで codex login を実行してログインしてください', 'err.codex_crashed': 'Codex CLI が予期せず終了しました',
   'err.tool_not_blocked': 'モデルが許可されていないツールを呼び出したため中止しました', 'err.model_error': 'モデルの実行に失敗しました', 'err.invalid_schema': 'AI の出力が検証に通りませんでした',
   'err.insufficient_evidence': '根拠が不足しています', 'err.source_cooldown': 'すべてのソースをスキャンしたばかりで、間隔内です（各ソース 1〜2 時間に 1 回）。しばらくしてからスキャンしてください',
   'err.nothing_to_digest': '処理待ちの新しい内容はありません', 'err.nothing_to_brief': 'まとめる内容がありません。先にスキャンと AI 加工を完了してください',

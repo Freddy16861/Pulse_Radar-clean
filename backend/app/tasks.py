@@ -242,11 +242,12 @@ def recover():
 async def worker():
     global _LOOP
     _LOOP = asyncio.get_running_loop()
+    LANE_WAKE.clear()
     recover()
     from .pi_bridge import backend
     # On agy a click on research or ideas starts at once instead of waiting behind a scan or a 10-batch digest.
     # Pi keeps a single queue: one model run at a time.
-    if backend() == 'agy':
+    if backend() in ('agy', 'codex'):
         lanes = {'manual': Task.task_type.in_(MANUAL), 'background': Task.task_type.not_in(MANUAL)}
     else:
         lanes = {'all': None}

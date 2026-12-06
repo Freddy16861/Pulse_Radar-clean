@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': '来源暂时无法访问', 'err.source_layout_changed': '来源页面结构变化', 'err.rate_limited': '来源限制了请求频率',
   'err.network_timeout': '网络请求超时', 'err.pi_unavailable': 'Pi 尚未连接', 'err.agy_unavailable': '未找到 Antigravity CLI（agy）',
   'err.agy_not_logged_in': 'Antigravity CLI 未登录，请在终端运行 agy 登录', 'err.agy_crashed': 'Antigravity CLI 意外退出',
+  'err.codex_unavailable': '未找到 Codex CLI（codex）', 'err.codex_not_logged_in': 'Codex CLI 未登录，请在终端运行 codex login 登录', 'err.codex_crashed': 'Codex CLI 意外退出',
   'err.tool_not_blocked': '模型调用了未授权的工具，已中止', 'err.model_error': '模型执行失败', 'err.invalid_schema': 'AI 输出未通过校验',
   'err.insufficient_evidence': '证据不足', 'err.source_cooldown': '所有来源都刚扫描过，还在间隔内（每个来源 1–2 小时一次），请稍后再扫',
   'err.nothing_to_digest': '没有待加工的新内容', 'err.nothing_to_brief': '还没有可整理的内容，请先扫描并完成 AI 加工',

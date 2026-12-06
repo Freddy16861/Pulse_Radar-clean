@@ -17,6 +17,7 @@ export default {
   'err.source_unavailable': 'La fuente no está disponible por ahora', 'err.source_layout_changed': 'Ha cambiado la estructura de la página de la fuente', 'err.rate_limited': 'La fuente ha limitado la frecuencia de las solicitudes',
   'err.network_timeout': 'La solicitud de red ha agotado el tiempo de espera', 'err.pi_unavailable': 'Pi aún no está conectado', 'err.agy_unavailable': 'No se encontró Antigravity CLI (agy)',
   'err.agy_not_logged_in': 'Antigravity CLI no tiene la sesión iniciada; ejecuta agy en una terminal para iniciarla', 'err.agy_crashed': 'Antigravity CLI se cerró inesperadamente',
+  'err.codex_unavailable': 'No se encontró Codex CLI (codex)', 'err.codex_not_logged_in': 'Codex CLI no tiene la sesión iniciada; ejecuta codex login en una terminal para iniciarla', 'err.codex_crashed': 'Codex CLI se cerró inesperadamente',
   'err.tool_not_blocked': 'El modelo llamó a una herramienta no autorizada y se detuvo', 'err.model_error': 'Falló la ejecución del modelo', 'err.invalid_schema': 'La salida de la IA no superó la validación',
   'err.insufficient_evidence': 'Pruebas insuficientes', 'err.source_cooldown': 'Todas las fuentes se acaban de escanear y siguen dentro del intervalo (una vez cada 1–2 horas por fuente). Inténtalo más tarde',
   'err.nothing_to_digest': 'No hay contenido nuevo que procesar', 'err.nothing_to_brief': 'Todavía no hay nada que resumir; escanea y completa antes el procesamiento con IA',

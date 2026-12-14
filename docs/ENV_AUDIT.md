@@ -1,6 +1,6 @@
 # 本机环境审计
 
-日期：2026-10-18。项目位置 `D:\Pulse_Radar`。时区 `Asia/Shanghai`。
+日期：2026-10-18。项目位置 `D:\Pulse_Radar`。时区见 `config/app.yaml`。
 
 ## 目录与 Git
 

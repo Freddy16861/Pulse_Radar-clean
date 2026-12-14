@@ -5,7 +5,7 @@ export type PreviewItem = { title: string; url: string; published_at: string | n
 export type Preview = { title: string | null; final_url: string; total: number; recent: number; window_hours: number; items: PreviewItem[] }
 
 const when = (date: string | null) => date
-  ? new Intl.DateTimeFormat(getLanguage(), { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(date))
+  ? new Intl.DateTimeFormat(getLanguage(), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(date))
   : t('preview.noDate')
 
 export function PreviewResult({ preview }: { preview: Preview }) {

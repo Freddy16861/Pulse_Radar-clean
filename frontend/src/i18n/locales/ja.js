@@ -115,7 +115,7 @@ export default {
   'src.observed': '（{days} 日分のみ収集）', 'src.enabled': '有効', 'src.disabled': '無効',
   'src.help': 'HN、GitHub、Hugging Face は Agent Reach が指定する Jina Reader 経由で読み取るため、上流のキャッシュを含む場合があります。ビリビリ、V2EX、知乎、Douyin、今日頭条、Baidu、掘金は公開 API を読み取ります。Weibo のトレンドとビリビリのナレッジ区ランキングはバックグラウンドのヘッドレスブラウザで読み取ります（ログイン不要）。YouTube と RSS はフィードを読み取り、ウェブリストは RSS のないサイトの一覧ページを直接読み取ります。いずれも直近 7 日に公開された内容のみを対象とします。以上はすべてログイン不要です。X は Agent Reach のサブアカウントの Cookie で公式トレンドと Explore を読み取ります。Instagram、Facebook、TikTok、Reddit は、login-pulseradar.bat でログインしたアカウントをバックグラウンドのヘッドレス Chrome で再利用します。',
   'opml.imported': 'OPML をインポートしました。次回のスキャンから有効になります。', 'feeds.saved': '保存しました。次回のスキャンから有効になります。', 'web.saved': 'ウェブリストを保存しました。次回のスキャンから有効になります。',
-  'data.title': 'ローカルデータ', 'data.where': 'データはプロジェクトの data フォルダに保存されます。', 'data.tz': 'タイムゾーン：Asia/Shanghai', 'data.db': 'データベース時刻：UTC', 'data.auto': '自動スキャン：07:30 / 12:30 / 18:30（実行中のみ有効）',
+  'data.title': 'ローカルデータ', 'data.where': 'データはプロジェクトの data フォルダに保存されます。', 'data.tz': '時刻はブラウザのタイムゾーンで表示。日報は config/app.yaml のタイムゾーンで区切ります', 'data.db': 'データベース時刻：UTC', 'data.auto': '自動スキャン：07:30 / 12:30 / 18:30（実行中のみ有効）',
   'backup.btn': 'データベースのバックアップを作成', 'backup.done': '整合性のあるバックアップを保存しました：{file}', 'ai.title': 'AI 実行エンジン', 'ai.desc': '調査タスクはキューで実行され、コンテンツは自動公開されません。利用可否は実際の実行結果によります。',
   'ai.engineLine': 'エンジン：{engine} · モデル：{model}{effort} · 状態：{status}', 'ai.effortPair': '（通常 {normal} / 調査 {research}）', 'ai.ready': '準備完了',
   'ai.backend.codex': 'Codex CLI', 'ai.backend.agy': 'Antigravity CLI (agy)', 'ai.backend.pi': 'Pi',

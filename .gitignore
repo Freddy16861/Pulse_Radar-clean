@@ -22,3 +22,8 @@ __pycache__/
 # Local background service state and logs
 .local-server/
 /video_intro
+
+# Per-machine overrides and personal notes (kept local, never published)
+config/app.local.yaml
+/选题验证/
+/docs/选题雷达开发记录_*.md

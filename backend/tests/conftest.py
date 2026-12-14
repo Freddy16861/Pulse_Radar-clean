@@ -10,6 +10,10 @@ test_root.mkdir(parents=True, exist_ok=True)
 test_dir = tempfile.mkdtemp(prefix='run-', dir=test_root)
 os.environ['PULSERADAR_DATA_DIR'] = test_dir
 
+# Tests use the shared default timezone, whatever config/app.local.yaml sets on this machine.
+from app.settings import CONFIG
+CONFIG['app']['timezone'] = 'Asia/Shanghai'
+
 def pytest_sessionfinish(session, exitstatus):
     # Release SQLite handles first; Windows refuses to delete open files.
     from app.db import engine

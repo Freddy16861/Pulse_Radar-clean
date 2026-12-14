@@ -1,5 +1,6 @@
 app:
   name: PulseRadar
+  # Daily editions, schedules and dashboard days use this zone. Override it per machine in config/app.local.yaml (not committed).
   timezone: Asia/Shanghai
   bind_host: 127.0.0.1
   port: 8765

@@ -115,7 +115,7 @@ export default {
   'src.observed': '({days}일치만 수집됨)', 'src.enabled': '사용 중', 'src.disabled': '사용 안 함',
   'src.help': 'HN, GitHub, Hugging Face는 Agent Reach가 지정한 Jina Reader로 읽으며 상위 캐시가 포함될 수 있습니다. 비리비리, V2EX, 즈후, 더우인, 진르터우탸오, 바이두, 쥐진은 공개 API를 읽습니다. 웨이보 인기 검색과 비리비리 지식 섹션 순위는 백그라운드 헤드리스 브라우저로 읽습니다(로그인 불필요). YouTube와 RSS는 피드를 읽고, 웹 목록은 RSS가 없는 사이트의 목록 페이지를 직접 읽으며, 모두 최근 7일간 게시된 내용만 수집합니다. 위 항목은 모두 로그인이 필요 없습니다. X는 Agent Reach 보조 계정 쿠키로 공식 인기 순위와 탐색 페이지를 읽습니다. Instagram, Facebook, TikTok, Reddit은 백그라운드 헤드리스 Chrome으로 login-pulseradar.bat에서 로그인한 계정을 재사용합니다.',
   'opml.imported': 'OPML을 가져왔습니다. 다음 스캔부터 적용됩니다.', 'feeds.saved': '저장했습니다. 다음 스캔부터 적용됩니다.', 'web.saved': '웹 목록을 저장했습니다. 다음 스캔부터 적용됩니다.',
-  'data.title': '로컬 데이터', 'data.where': '데이터는 프로젝트의 data 폴더에 저장됩니다.', 'data.tz': '시간대: Asia/Shanghai', 'data.db': '데이터베이스 시간: UTC', 'data.auto': '자동 스캔: 07:30 / 12:30 / 18:30 (실행 중일 때만 적용)',
+  'data.title': '로컬 데이터', 'data.where': '데이터는 프로젝트의 data 폴더에 저장됩니다.', 'data.tz': '시간은 브라우저 시간대로 표시되며, 일일 리포트는 config/app.yaml의 시간대를 따릅니다', 'data.db': '데이터베이스 시간: UTC', 'data.auto': '자동 스캔: 07:30 / 12:30 / 18:30 (실행 중일 때만 적용)',
   'backup.btn': '데이터베이스 백업 만들기', 'backup.done': '일관성 있는 백업을 저장했습니다: {file}', 'ai.title': 'AI 실행 엔진', 'ai.desc': '조사 작업은 대기열 순서로 실행되며 콘텐츠를 자동으로 게시하지 않습니다. 사용 가능 여부는 실제 실행 결과에 따릅니다.',
   'ai.engineLine': '엔진: {engine} · 모델: {model}{effort} · 상태: {status}', 'ai.effortPair': ' (기본 {normal} / 조사 {research})', 'ai.ready': '준비됨',
   'ai.backend.codex': 'Codex CLI', 'ai.backend.agy': 'Antigravity CLI (agy)', 'ai.backend.pi': 'Pi',

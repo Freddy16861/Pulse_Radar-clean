@@ -13,7 +13,7 @@ Local-only AI/tech intelligence + video topic desk. Pipeline: sources -> dedupe 
 ## Invariants
 - User-supplied/network URLs fetched by the backend go through `sources.resolved_public` hook (scan feeds, preview, direct article reads).
 - Listen on 127.0.0.1 only; Host/Origin checked (no testserver), no CORS. Never change bind address.
-- Timezone `Asia/Shanghai`.
+- Timezone from `config/app.yaml`, overridden per machine by untracked `config/app.local.yaml`; tests pin `Asia/Shanghai` (conftest).
 - Secrets never written to project or printed (X cookies from `~/.agent-reach/config.yaml` / env).
 - Research may only use allow-listed domains; unread links are not evidence.
 - Manual edits (event splits, draft versions) must not be overwritten by automation.

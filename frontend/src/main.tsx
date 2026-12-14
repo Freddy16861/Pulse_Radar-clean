@@ -30,7 +30,7 @@ type Report = { id: string; created_at: string; report_json: { brief: string; cl
 type Profile = {id: string; name: string; language: string; preferences_json: {topics?: string[]; tone?: string; duration_minutes?: number}}
 type EngineDiag = { status: string; backend: string; model: string; research_model?: string; reasoning_effort?: string | null; research_reasoning_effort?: string | null }
 const domesticPlatforms = ['v2ex', 'bilibili', 'zhihu', 'weibo', 'douyin', 'toutiao', 'baidu', 'juejin']
-const stamp = (date: string | null) => date ? new Intl.DateTimeFormat(getLanguage(), { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(date)) : t('stamp.never')
+const stamp = (date: string | null) => date ? new Intl.DateTimeFormat(getLanguage(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(date)) : t('stamp.never')
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (READ_ONLY && options?.method && options.method !== 'GET') throw new Error('公网仅供浏览，管理操作请在本机使用。')
   const response = await fetch('/api' + path, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })

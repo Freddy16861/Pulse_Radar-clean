@@ -115,7 +115,7 @@ export default {
   'src.observed': '（只收录了 {days} 天）', 'src.enabled': '已启用', 'src.disabled': '已停用',
   'src.help': 'HN、GitHub、Hugging Face 通过 Agent Reach 指定的 Jina Reader 读取，可能包含上游缓存；B站、V2EX、知乎、抖音、今日头条、百度、掘金读取公开接口；微博热搜与 B站知识区排行用后台无头浏览器读取（无需登录）；YouTube 与 RSS 读取订阅源，网页列表直接读没有 RSS 的网站的列表页，都只收近 7 天发布的内容；以上均无需登录。X 用 Agent Reach 专用账号 Cookie 读官方热门榜和探索页；Instagram、Facebook、TikTok 与 Reddit 用后台无头 Chrome 复用 login-pulseradar.bat 里登录的账号。',
   'opml.imported': 'OPML 已导入，下次扫描生效。', 'feeds.saved': '已保存，下次扫描生效。', 'web.saved': '网页列表已保存，下次扫描生效。',
-  'data.title': '本机数据', 'data.where': '数据存储于项目的 data 文件夹。', 'data.tz': '时区：Asia/Shanghai', 'data.db': '数据库时间：UTC', 'data.auto': '自动扫描：07:30 / 12:30 / 18:30（运行中生效）',
+  'data.title': '本机数据', 'data.where': '数据存储于项目的 data 文件夹。', 'data.tz': '时间按浏览器所在时区显示；日报按 config/app.yaml 里的时区切分', 'data.db': '数据库时间：UTC', 'data.auto': '自动扫描：07:30 / 12:30 / 18:30（运行中生效）',
   'backup.btn': '创建数据库备份', 'backup.done': '一致性备份已保存：{file}', 'ai.title': 'AI 执行引擎', 'ai.desc': '研究任务按队列执行，不自动发布内容。可用性以实际运行结果为准。',
   'ai.engineLine': '当前引擎：{engine} · 模型：{model}{effort} · 状态：{status}', 'ai.effortPair': '（常规 {normal} / 研究 {research}）', 'ai.ready': '已就绪',
   'ai.backend.codex': 'Codex CLI', 'ai.backend.agy': 'Antigravity CLI (agy)', 'ai.backend.pi': 'Pi',

@@ -49,10 +49,10 @@ def build(edition=EDITION):
         return daily.build(s, edition)
 
 def test_edition_window_in_local_time():
-    # Asia/Shanghai is UTC+11: the 2026-10-19 edition covers 10-18 08:00 to 10-19 08:00 local.
-    assert (START.isoformat(), END.isoformat()) == ('2026-10-17T21:00:00+00:00', '2026-10-18T21:00:00+00:00')
-    assert daily.current_edition(datetime(2026, 10, 18, 20, 59, tzinfo=timezone.utc)) == date(2026, 10, 18)
-    assert daily.current_edition(datetime(2026, 10, 18, 21, 0, tzinfo=timezone.utc)) == EDITION
+    # Asia/Shanghai (the tests' timezone, see conftest) is UTC+8: the 2026-10-19 edition covers 10-18 08:00 to 10-19 08:00 local.
+    assert (START.isoformat(), END.isoformat()) == ('2026-10-18T00:00:00+00:00', '2026-10-19T00:00:00+00:00')
+    assert daily.current_edition(datetime(2026, 10, 18, 23, 59, tzinfo=timezone.utc)) == date(2026, 10, 18)
+    assert daily.current_edition(datetime(2026, 10, 19, 0, 0, tzinfo=timezone.utc)) == EDITION
 
 def test_one_entry_per_story_with_its_most_first_hand_report():
     at = START + timedelta(hours=5)
